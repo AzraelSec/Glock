@@ -58,6 +58,14 @@ package config
 	env_filenames?: [...string]
 	run:            string & != ""
 	on?: #On
+	depends_on?: [...(string & != "")] | {[string]: {condition: "auto" | "started" | "ready"}}
+	readiness?: #Readiness
+}
+
+#Readiness: ({http: string & != ""} | {tcp: string & != ""} | {exec: string & != ""}) & {
+	timeout?: string
+	attempt_timeout?: string
+	interval?: string
 }
 
 // A Workspaces is a named collection of component references.

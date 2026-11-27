@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/AzraelSec/glock/internal/event"
+	"github.com/AzraelSec/glock/internal/process"
 	"github.com/AzraelSec/glock/internal/runtime"
 	"github.com/AzraelSec/glock/internal/task"
 	"github.com/AzraelSec/glock/internal/workspace"
@@ -37,10 +38,21 @@ func (o *Orchestrator) Components(ws string) []runtime.ComponentEntry {
 			// not exist). Skip it rather than rendering a zero-value row.
 			continue
 		}
+		o.lifecycleMu.Lock()
+		var startup runtime.StartupSnapshot
+		if start := o.starts[name]; start != nil {
+			startup = start.status
+		}
 		proc, _ := o.procMgr.Get(name)
+		if (startup.State == runtime.StartupReady || startup.State == runtime.StartupUnchecked) &&
+			(proc == nil || proc.State != process.Running) {
+			startup = runtime.StartupSnapshot{}
+		}
+		o.lifecycleMu.Unlock()
 		entries = append(entries, runtime.ComponentEntry{
 			Component: comp,
 			Process:   proc,
+			Startup:   startup,
 		})
 	}
 	return entries

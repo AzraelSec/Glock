@@ -52,10 +52,12 @@ type Source struct {
 
 // Component is a logical service or asset.
 type Component struct {
-	Source       *string  `yaml:"source,omitempty" json:"source,omitempty"`
-	EnvFilenames []string `yaml:"env_filenames,omitempty" json:"env_filenames,omitempty"`
-	Run          string   `yaml:"run" json:"run"`
-	On           *On      `yaml:"on,omitempty" json:"on,omitempty"`
+	Source       *string      `yaml:"source,omitempty" json:"source,omitempty"`
+	EnvFilenames []string     `yaml:"env_filenames,omitempty" json:"env_filenames,omitempty"`
+	Run          string       `yaml:"run" json:"run"`
+	On           *On          `yaml:"on,omitempty" json:"on,omitempty"`
+	DependsOn    Dependencies `yaml:"depends_on,omitempty" json:"depends_on,omitempty"`
+	Readiness    *Readiness   `yaml:"readiness,omitempty" json:"readiness,omitempty"`
 }
 
 // On holds task name references triggered by lifecycle events.
@@ -169,6 +171,7 @@ func validateReferences(cfg *ConfigV2) error {
 	}
 
 	for compName, comp := range cfg.Components {
+		violations = append(violations, validateStartup(cfg, compName, comp)...)
 		if comp.On != nil {
 			checkSteps(fmt.Sprintf("components.%s.on", compName), comp.On)
 			checkTaskRefs(fmt.Sprintf("components.%s.on.startup", compName), comp.On.Startup)
@@ -180,6 +183,9 @@ func validateReferences(cfg *ConfigV2) error {
 					fmt.Sprintf("components.%s.source references unknown source %q", compName, *comp.Source))
 			}
 		}
+	}
+	if cycle := dependencyCycle(cfg.Components); len(cycle) > 0 {
+		violations = append(violations, "component dependency cycle: "+strings.Join(cycle, " -> "))
 	}
 
 	for wsName, compNames := range cfg.Workspaces {

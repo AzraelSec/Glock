@@ -234,7 +234,7 @@ func (s *Session) snapshot(sequence uint64) *runtime.Snapshot {
 	for _, entry := range s.orch.Components(runtime.WorkspaceAll) {
 		definition := entry.Component
 		definition.EnvFilenames = slices.Clone(definition.EnvFilenames)
-		cp := runtime.ComponentSnapshot{Definition: definition}
+		cp := runtime.ComponentSnapshot{Definition: definition, Startup: entry.Startup}
 		if p := entry.Process; p != nil {
 			cp.Process = &runtime.ProcessSnapshot{State: p.State, PID: p.PID}
 			if reader, ok := p.Output.(interface{ Truncated() bool }); ok {

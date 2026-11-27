@@ -7,7 +7,9 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"sort"
+	"strings"
 	"syscall"
 	"time"
 
@@ -81,22 +83,46 @@ func runStart(ctx context.Context, project *config.Project, names []string, stdo
 				cancel()
 			}
 		}
-		writeReport := func(e error) {
+		writeStatus := func(message string) {
 			if !failed {
-				if _, err := fmt.Fprintln(stderr, e); err != nil {
+				if _, err := fmt.Fprintln(stderr, message); err != nil {
 					reportErr(err)
 				}
 			}
 		}
-		reports, lines := run.Failures, run.Output
-		for reports != nil || lines != nil {
+		var added []string
+		showStartup := false
+		for _, name := range run.Components {
+			c := project.Config.Components[name]
+			showStartup = showStartup || c.Readiness != nil || len(c.DependsOn) > 0
+			if !slices.Contains(names, name) {
+				added = append(added, name)
+			}
+		}
+		if len(added) > 0 {
+			writeStatus("[glock] including dependencies: " + strings.Join(added, ", "))
+		}
+		reports, lines, startup := run.Failures, run.Output, run.Startup
+		for reports != nil || lines != nil || startup != nil {
 			select {
+			case err, ok := <-startup:
+				startup = nil
+				if ok && err == nil && showStartup {
+					for _, name := range run.Components {
+						status := "started (no readiness check)"
+						if project.Config.Components[name].Readiness != nil {
+							status = "ready (check passed)"
+						}
+						writeStatus(fmt.Sprintf("[glock] %s: %s", name, status))
+					}
+					writeStatus("[glock] stack startup complete")
+				}
 			case e, ok := <-reports:
 				if !ok {
 					reports = nil
 					continue
 				}
-				writeReport(e)
+				writeStatus(e.Error())
 			case line, ok := <-lines:
 				if !ok {
 					lines = nil

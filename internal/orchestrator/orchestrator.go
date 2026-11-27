@@ -100,6 +100,10 @@ type Orchestrator struct {
 	appStarted    bool
 	appCleanup    bool
 	cleanupErrors []error
+	starts        map[string]*componentStart
+	startWorkers  sync.WaitGroup
+	launchSlots   chan struct{}
+	probeSlots    chan struct{}
 }
 
 type cleanupState struct {
@@ -150,6 +154,9 @@ func NewOrchestratorWithOptions(cfg *config.ConfigV2, rootDir string, opts Optio
 		busy:        make(map[string]bool),
 		cleanup:     make(map[string]cleanupState),
 		appCleanup:  true,
+		starts:      make(map[string]*componentStart),
+		launchSlots: make(chan struct{}, 8),
+		probeSlots:  make(chan struct{}, 8),
 	}
 
 	// Build component registry from config.
@@ -223,28 +230,14 @@ var ErrShuttingDown = errors.New("application is shutting down")
 
 // begin reserves the complete lifecycle operation, including hooks, before any
 // side effects. WaitGroup admission and shutdown are serialized by one lock.
-func (o *Orchestrator) begin(name string) (func(), error) {
+func (o *Orchestrator) begin() (func(), error) {
 	o.lifecycleMu.Lock()
 	defer o.lifecycleMu.Unlock()
 	if o.stopping {
 		return nil, ErrShuttingDown
 	}
-	if name != "" {
-		if _, ok := o.components[name]; !ok {
-			return nil, fmt.Errorf("component %q not found", name)
-		}
-		if o.busy[name] {
-			return nil, fmt.Errorf("component %q lifecycle action already in flight", name)
-		}
-		o.busy[name] = true
-	}
 	o.actions.Add(1)
-	return func() {
-		o.lifecycleMu.Lock()
-		delete(o.busy, name)
-		o.lifecycleMu.Unlock()
-		o.actions.Done()
-	}, nil
+	return o.actions.Done, nil
 }
 
 // Start awaits application initialization before announcing success.
@@ -259,7 +252,7 @@ func (o *Orchestrator) StartBatch() error {
 }
 
 func (o *Orchestrator) start(rollback bool) error {
-	done, err := o.begin("")
+	done, err := o.begin()
 	if err != nil {
 		return err
 	}
@@ -321,19 +314,8 @@ func (o *Orchestrator) Stop() error {
 		o.bus.Publish(event.Event{Name: event.ApplicationStopping})
 		o.actions.Wait()
 		o.taskMgr.CancelAllAndWait()
-		var wg sync.WaitGroup
-		sem := make(chan struct{}, maxConcurrentActions)
-		for _, name := range o.allComponentNames() {
-			if !o.needsCleanup(name) {
-				continue
-			}
-			wg.Go(func() {
-				sem <- struct{}{}
-				defer func() { <-sem }()
-				_ = o.stopComponent(name) // errors are retained by the cleanup path
-			})
-		}
-		wg.Wait()
+		o.stopInDependencyOrder(o.allComponentNames()) // cleanup path retains errors
+		o.startWorkers.Wait()
 		o.lifecycleMu.Lock()
 		errs := append([]error(nil), o.cleanupErrors...)
 		o.lifecycleMu.Unlock()

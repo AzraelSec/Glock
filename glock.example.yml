@@ -41,17 +41,27 @@ components:
       - .env
       - .env.local
     run: "go run main.go"
+    readiness:
+      http: http://127.0.0.1:8000/readyz # use the API's actual URL
+      timeout: 30s
+      attempt_timeout: 1s
+      interval: 500ms
   api-docs:
     source: backend
+    depends_on:
+      api:
+        condition: started       # launch ordering only, even if API has a check
     run: "go run ./cmd/docs.go"
   SPA:
     source: frontend
+    depends_on: [api]            # waits for the API's readiness check
     run: "pnpm run dev"
     on:
       steps:
         - startup: build-assets
           cleanup: clean-assets # registered after startup succeeds
   local-proxy:                  # sourceless: runs from the project folder
+    depends_on: [SPA]            # no SPA check, so waits for process launch
     run: "caddy reverse-proxy --from :8080 --to :3000"
 
 # Workspaces group component keys for runtime operations. The CLI's

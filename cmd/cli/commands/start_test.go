@@ -270,3 +270,52 @@ func TestStartPreservesFinalOutputWithoutNewline(t *testing.T) {
 		t.Fatalf("unexpected output %q", got)
 	}
 }
+
+func TestStartIncludesTransitiveDependenciesAcrossRepos(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"backend", "frontend"} {
+		if err := os.Mkdir(filepath.Join(root, name), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg, err := config.ParseConfigV2([]byte(`
+sources:
+  backend: {type: github, path: backend, url: 'https://example.com/backend.git', head: main}
+  frontend: {type: github, path: frontend, url: 'https://example.com/frontend.git', head: main}
+tasks:
+  prepare: {run: 'touch prepared'}
+components:
+  cache:
+    run: 'while [ ! -f finished ]; do sleep .01; done'
+    on: {startup: [prepare]}
+  api:
+    source: backend
+    run: 'while [ ! -f ../finished ]; do sleep .01; done'
+    depends_on: [cache]
+  web:
+    source: frontend
+    run: 'test -f ../prepared && touch ../finished'
+    depends_on: [api]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names, err := selectedComponents(cfg, []string{"frontend"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var stdout, stderr bytes.Buffer
+	if err := runStart(ctx, &config.Project{Config: cfg, Root: root}, names, &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "finished")); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"including dependencies: cache, api", "cache: started (no readiness check)", "stack startup complete"} {
+		if !strings.Contains(stderr.String(), want) {
+			t.Fatalf("wanted %q in stderr, got %q", want, stderr.String())
+		}
+	}
+}

@@ -11,4 +11,5 @@ import (
 type ComponentEntry struct {
 	Component component.Component
 	Process   *process.Process
+	Startup   StartupSnapshot
 }

@@ -274,6 +274,22 @@ func (pm *ProcessManager) Get(name string) (*Process, bool) {
 	return &cp, true
 }
 
+// IsRunning also checks for exits the monitor has yet to record.
+func (pm *ProcessManager) IsRunning(name string) bool {
+	pm.mu.RLock()
+	defer pm.mu.RUnlock()
+	p, ok := pm.processes[name]
+	if !ok || p.State != Running {
+		return false
+	}
+	select {
+	case <-pm.runners[name].ExitChan():
+		return false
+	default:
+		return true
+	}
+}
+
 // All returns snapshots of all tracked processes. Each entry is a copy;
 // see Get.
 func (pm *ProcessManager) All() []*Process {

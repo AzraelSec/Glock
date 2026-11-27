@@ -121,6 +121,48 @@ the main process and its lifecycle tasks.
 | `source` | Optional key from `sources`. `SPA` uses `frontend`, so its execution directory is `frontend/`. A component without a source, such as `local-proxy`, runs in the project root. |
 | `env_filenames` | Optional list of dotenv files relative to the execution directory. In the example, `api` loads `.env` then `.env.local`, so values from `.env.local` win. Environment variables set in the launching shell take precedence over both files. |
 | `on` | Optional lifecycle hooks for this component. |
+| `depends_on` | Optional component keys that must start before this component's startup hooks run. |
+| `readiness` | Optional startup check that proves the component is ready to use. |
+
+### Readiness and dependencies
+
+Use `depends_on: [api]` to wait for `api` before running a component's startup
+hooks. If `api` defines a readiness check, Glock waits for it to pass. Otherwise,
+Glock waits for its startup hooks and process launch. A successful launch alone
+can precede the service accepting requests.
+
+Use a mapping for explicit conditions. `started` waits for launch even when
+the prerequisite has a check. `ready` requires a configured check to pass.
+`auto` uses the same behavior as the list form. All listed prerequisites must
+satisfy their conditions. Config validation rejects unknown components, cycles,
+and `ready` dependencies whose target has no check.
+
+```yaml
+components:
+  api:
+    run: ./scripts/start-api
+    readiness:
+      http: http://127.0.0.1:8000/readyz
+      timeout: 30s
+  web:
+    run: pnpm run dev
+    depends_on:
+      api:
+        condition: ready
+```
+
+Configure exactly one check per component. `http` sends a GET and accepts a 2xx
+response without following redirects. `tcp` opens a connection to a `host:port`.
+`exec` runs a shell command in the component's working directory with its
+environment and passes on exit code zero. The first attempt runs after launch.
+The overall `timeout` defaults to `30s`, `attempt_timeout` to `1s`, and `interval`
+between attempts to `500ms`. Glock reruns checks on restart and stops probing
+after the first success.
+
+When a check times out or the process exits before passing it, Glock cleans up
+that component and blocks downstream starts that still need it. Already running
+components keep running. During full shutdown, dependent processes and their
+cleanup hooks finish before their prerequisites are stopped.
 
 ### `workspaces`
 
@@ -196,8 +238,11 @@ glock start --repos backend
 
 `glock config validate` checks field values and references without starting
 processes. `glock start` starts all components, including sourceless ones.
-`--repos` filters by Git source key. In the example, `--repos backend` selects
-`api` and `api-docs`.
+`--repos` selects components by Git source key and also starts their transitive
+prerequisites, including prerequisites from other sources. In the example,
+`--repos frontend` selects `SPA` and includes its dependency `api`.
+For stacks that use readiness or dependencies, `start` reports which components
+passed a check and which started without one.
 
 Glock labels output by component, cleans up failed components, and keeps healthy
 ones running. When `start` ends, it exits nonzero if any component failed. If

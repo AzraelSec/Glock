@@ -75,6 +75,24 @@ type ProcessSnapshot struct {
 type ComponentSnapshot struct {
 	Definition component.Component
 	Process    *ProcessSnapshot
+	Startup    StartupSnapshot
+}
+
+type StartupState string
+
+const (
+	StartupWaiting   StartupState = "waiting"
+	StartupLaunching StartupState = "launching"
+	StartupChecking  StartupState = "checking"
+	StartupUnchecked StartupState = "started_unchecked"
+	StartupReady     StartupState = "ready"
+	StartupBlocked   StartupState = "blocked"
+	StartupFailed    StartupState = "failed"
+)
+
+type StartupSnapshot struct {
+	State  StartupState
+	Detail string
 }
 type TaskSnapshot struct {
 	OutputTruncated                     bool
