@@ -268,7 +268,9 @@ These commands operate on the Git sources defined in `glock.yml`.
   directly.
 - `glock reset` returns repositories to their configured refs. If a branch and
   tag share a name, the local branch takes precedence. A tag checkout uses
-  detached HEAD and skips pulling. Use `--exclude frontend` to omit a source by
+  detached HEAD and skips pulling. In an interactive terminal, a live table
+  shows each source's current phase and the reason for any wait, skip, or failure.
+  Use `--exclude frontend` to omit a source by
   key. Repeat `--exclude` or pass comma-separated keys to omit several. A dirty
   selected repository blocks reset by default. Add `--skip-dirty` to leave
   those repositories alone and continue with clean ones. Independent Git

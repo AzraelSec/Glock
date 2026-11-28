@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"github.com/AzraelSec/glock/internal/git"
 	"github.com/AzraelSec/glock/internal/log"
 	"github.com/AzraelSec/glock/internal/routine"
+	"github.com/AzraelSec/glock/internal/ui"
 	"github.com/spf13/cobra"
 )
 
@@ -21,11 +23,13 @@ type resetInputPayload struct {
 	skipPull  bool
 	skipDirty bool
 	gitRepo   git.Repo
+	report    func(ui.LivePhase, string)
 }
 
 func resetRepo(g git.Git, payload resetInputPayload) (skipped bool, err error) {
 	repo := payload.gitRepo
 	if payload.skipDirty {
+		payload.report(ui.LiveChecking, "Checking working tree")
 		dirty, err := g.HasChanges(repo)
 		if err != nil {
 			return false, fmt.Errorf("check working tree: %w", err)
@@ -35,17 +39,25 @@ func resetRepo(g git.Git, payload resetInputPayload) (skipped bool, err error) {
 		}
 	}
 
+	payload.report(ui.LiveSwitching, "")
 	detachedAtTag, err := g.SwitchToConfiguredRef(repo)
 	if err != nil {
 		return false, fmt.Errorf("switch to %q: %w", repo.Refs, err)
 	}
-	if detachedAtTag || payload.skipPull {
+	if detachedAtTag {
+		payload.report(ui.LiveReset, "Detached at tag")
+		return false, nil
+	}
+	if payload.skipPull {
+		payload.report(ui.LiveReset, "Pull skipped")
 		return false, nil
 	}
 
+	payload.report(ui.LivePulling, "")
 	if err := g.Pull(repo, false); err != nil {
 		return false, fmt.Errorf("pull branch %q: %w", repo.Refs, err)
 	}
+	payload.report(ui.LiveReset, "")
 	return false, nil
 }
 
@@ -65,19 +77,36 @@ func (l resetLocation) contains(other resetLocation) bool {
 	})
 }
 
-func resetRepositories(g git.Git, targets []config.LiveRepo, reset func(git.Repo) (bool, error)) []resetResult {
+func resetRepositories(g git.Git, targets []config.LiveRepo, report func(int, ui.LivePhase, string), reset func(git.Repo, func(ui.LivePhase, string)) (bool, error)) []resetResult {
 	results := make([]resetResult, len(targets))
 	locations := make([]resetLocation, len(targets))
 	for i, target := range targets {
 		locations[i], results[i].err = locateResetRepository(g, target.GitConfig)
+		if err := results[i].err; err != nil {
+			report(i, ui.LiveFailed, ui.ErrorDetail(err))
+		}
 	}
 
+	groups := resetRepositoryGroups(locations)
+	for _, group := range groups {
+		for j, i := range group[1:] {
+			report(i, ui.LiveWaiting, "Waiting for "+targets[group[j]].Name)
+		}
+	}
 	var wg sync.WaitGroup
-	for _, group := range resetRepositoryGroups(locations) {
+	for _, group := range groups {
 		wg.Go(func() {
 			for _, i := range group {
-				skipped, err := reset(targets[i].GitConfig)
+				skipped, err := reset(targets[i].GitConfig, func(phase ui.LivePhase, detail string) {
+					report(i, phase, detail)
+				})
 				results[i] = resetResult{skipped: skipped, err: err}
+				switch {
+				case err != nil:
+					report(i, ui.LiveFailed, ui.ErrorDetail(err))
+				case skipped:
+					report(i, ui.LiveSkipped, "Working tree has changes")
+				}
 			}
 		})
 	}
@@ -192,32 +221,45 @@ func resetFactory(dm *dependency.Manager) *cobra.Command {
 				_, err := fmt.Fprintln(cmd.OutOrStdout(), "No repositories selected for reset.")
 				return err
 			}
-			if !skipDirty && !routine.AllClean(targets, g) {
-				return errors.New("some of the repositories are not clean - it's not safe to switch (use --skip-dirty to reset only clean repositories)")
-			}
-
-			results := resetRepositories(g, targets, func(repo git.Repo) (bool, error) {
-				return resetRepo(g, resetInputPayload{
-					skipPull:  skipPull,
-					skipDirty: skipDirty,
-					gitRepo:   repo,
+			out := cmd.OutOrStdout()
+			interactive := ui.IsInteractive(cmd.InOrStdin(), out)
+			run := func(report func(int, ui.LivePhase, string)) error {
+				if !skipDirty && !routine.AllClean(targets, g) {
+					return errors.New("some of the repositories are not clean - it's not safe to switch (use --skip-dirty to reset only clean repositories)")
+				}
+				results := resetRepositories(g, targets, report, func(repo git.Repo, report func(ui.LivePhase, string)) (bool, error) {
+					return resetRepo(g, resetInputPayload{skipPull: skipPull, skipDirty: skipDirty, gitRepo: repo, report: report})
 				})
-			})
-			var failures []error
-			for i, repo := range targets {
-				skipped, err := results[i].skipped, results[i].err
-				if err != nil {
-					failures = append(failures, fmt.Errorf("%s: %w", repo.Name, err))
-					continue
+				var failures []error
+				for i, repo := range targets {
+					result := results[i]
+					switch {
+					case result.err != nil:
+						failure := fmt.Errorf("%s: %w", repo.Name, result.err)
+						if exitErr, ok := errors.AsType[*exec.ExitError](result.err); interactive && ok {
+							if stderr := ui.SingleLine(string(exitErr.Stderr)); stderr != "" {
+								failure = fmt.Errorf("%w · %s", failure, stderr)
+							}
+						}
+						failures = append(failures, failure)
+					case interactive:
+					case result.skipped:
+						fmt.Fprintf(out, "[%s] Skipped (working tree has changes)\n", repo.Name)
+					default:
+						log.NewRepoLogger(out, repo.Name).Success("Came back home 🏠")
+					}
 				}
-				if skipped {
-					fmt.Fprintf(cmd.OutOrStdout(), "[%s] Skipped (working tree has changes)\n", repo.Name)
-					continue
-				}
-				log.NewRepoLogger(cmd.OutOrStdout(), repo.Name).Success("Came back home 🏠")
+				return errors.Join(failures...)
 			}
 
-			return errors.Join(failures...)
+			if !interactive {
+				return run(func(int, ui.LivePhase, string) {})
+			}
+			rows := make([]ui.LiveRow, len(targets))
+			for i, repo := range targets {
+				rows[i] = ui.LiveRow{Source: repo.Name, Target: string(repo.GitConfig.Refs)}
+			}
+			return ui.RunLiveTable(out, rows, run)
 		},
 	}
 

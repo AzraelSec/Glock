@@ -15,6 +15,7 @@ import (
 	"github.com/AzraelSec/glock/internal/config"
 	"github.com/AzraelSec/glock/internal/dependency"
 	"github.com/AzraelSec/glock/internal/git"
+	"github.com/AzraelSec/glock/internal/ui"
 )
 
 func runResetGit(t *testing.T, dir string, args ...string) string {
@@ -195,7 +196,7 @@ func TestResetRunsIndependentGitDirectoriesConcurrently(t *testing.T) {
 	firstFinished, secondFinished := make(chan struct{}), make(chan struct{})
 	thirdFinished := make(chan struct{})
 
-	results := resetRepositories(g, targets, func(repo git.Repo) (bool, error) {
+	results := resetRepositories(g, targets, func(int, ui.LivePhase, string) {}, func(repo git.Repo, _ func(ui.LivePhase, string)) (bool, error) {
 		switch repo.Refs {
 		case "first":
 			close(firstStarted)
