@@ -20,6 +20,10 @@ func (m *mockGit) Clone(ops git.CloneOps) error {
 	return m.pullErr
 }
 
+func (m *mockGit) CommonDir(repo git.Repo) (string, error) {
+	return "", nil
+}
+
 func (m *mockGit) ListRemotes(repo git.Repo) ([]git.Remote, error) {
 	return nil, nil
 }

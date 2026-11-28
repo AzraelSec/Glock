@@ -3,6 +3,10 @@ package commands
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
 
 	"github.com/AzraelSec/glock/internal/config"
 	"github.com/AzraelSec/glock/internal/dependency"
@@ -21,9 +25,6 @@ type resetInputPayload struct {
 
 func resetRepo(g git.Git, payload resetInputPayload) (skipped bool, err error) {
 	repo := payload.gitRepo
-	if !dir.DirExists(repo.Path) {
-		return false, config.ErrRepoNotFound
-	}
 	if payload.skipDirty {
 		dirty, err := g.HasChanges(repo)
 		if err != nil {
@@ -46,6 +47,101 @@ func resetRepo(g git.Git, payload resetInputPayload) (skipped bool, err error) {
 		return false, fmt.Errorf("pull branch %q: %w", repo.Refs, err)
 	}
 	return false, nil
+}
+
+type resetResult struct {
+	skipped bool
+	err     error
+}
+
+type resetLocation struct {
+	commonDir        os.FileInfo
+	checkoutAncestry []os.FileInfo
+}
+
+func (l resetLocation) contains(other resetLocation) bool {
+	return slices.ContainsFunc(other.checkoutAncestry, func(dir os.FileInfo) bool {
+		return os.SameFile(l.checkoutAncestry[0], dir)
+	})
+}
+
+func resetRepositories(g git.Git, targets []config.LiveRepo, reset func(git.Repo) (bool, error)) []resetResult {
+	results := make([]resetResult, len(targets))
+	locations := make([]resetLocation, len(targets))
+	for i, target := range targets {
+		locations[i], results[i].err = locateResetRepository(g, target.GitConfig)
+	}
+
+	var wg sync.WaitGroup
+	for _, group := range resetRepositoryGroups(locations) {
+		wg.Go(func() {
+			for _, i := range group {
+				skipped, err := reset(targets[i].GitConfig)
+				results[i] = resetResult{skipped: skipped, err: err}
+			}
+		})
+	}
+	wg.Wait()
+	return results
+}
+
+func resetRepositoryGroups(locations []resetLocation) [][]int {
+	var groups [][]int
+	grouped := make([]bool, len(locations))
+	for i, location := range locations {
+		if grouped[i] || location.commonDir == nil {
+			continue
+		}
+		group := []int{i}
+		grouped[i] = true
+		for next := 0; next < len(group); next++ {
+			member := locations[group[next]]
+			for j, candidate := range locations {
+				if grouped[j] || candidate.commonDir == nil {
+					continue
+				}
+				if os.SameFile(member.commonDir, candidate.commonDir) || member.contains(candidate) || candidate.contains(member) {
+					group = append(group, j)
+					grouped[j] = true
+				}
+			}
+		}
+		slices.Sort(group)
+		groups = append(groups, group)
+	}
+	return groups
+}
+
+func locateResetRepository(g git.Git, repo git.Repo) (resetLocation, error) {
+	if !dir.DirExists(repo.Path) {
+		return resetLocation{}, config.ErrRepoNotFound
+	}
+	commonPath, err := g.CommonDir(repo)
+	if err != nil {
+		return resetLocation{}, fmt.Errorf("locate Git common directory: %w", err)
+	}
+	commonDir, err := os.Stat(commonPath)
+	if err != nil {
+		return resetLocation{}, err
+	}
+	path, err := filepath.EvalSymlinks(repo.Path)
+	if err != nil {
+		return resetLocation{}, fmt.Errorf("resolve checkout path: %w", err)
+	}
+
+	location := resetLocation{commonDir: commonDir}
+	for {
+		info, err := os.Stat(path)
+		if err != nil {
+			return resetLocation{}, err
+		}
+		location.checkoutAncestry = append(location.checkoutAncestry, info)
+		parent := filepath.Dir(path)
+		if parent == path {
+			return location, nil
+		}
+		path = parent
+	}
 }
 
 func resetTargets(repos []config.LiveRepo, exclude []string) ([]config.LiveRepo, error) {
@@ -100,13 +196,16 @@ func resetFactory(dm *dependency.Manager) *cobra.Command {
 				return errors.New("some of the repositories are not clean - it's not safe to switch (use --skip-dirty to reset only clean repositories)")
 			}
 
-			var failures []error
-			for _, repo := range targets {
-				skipped, err := resetRepo(g, resetInputPayload{
+			results := resetRepositories(g, targets, func(repo git.Repo) (bool, error) {
+				return resetRepo(g, resetInputPayload{
 					skipPull:  skipPull,
 					skipDirty: skipDirty,
-					gitRepo:   repo.GitConfig,
+					gitRepo:   repo,
 				})
+			})
+			var failures []error
+			for i, repo := range targets {
+				skipped, err := results[i].skipped, results[i].err
 				if err != nil {
 					failures = append(failures, fmt.Errorf("%s: %w", repo.Name, err))
 					continue

@@ -271,7 +271,9 @@ These commands operate on the Git sources defined in `glock.yml`.
   detached HEAD and skips pulling. Use `--exclude frontend` to omit a source by
   key. Repeat `--exclude` or pass comma-separated keys to omit several. A dirty
   selected repository blocks reset by default. Add `--skip-dirty` to leave
-  those repositories alone and continue with clean ones.
+  those repositories alone and continue with clean ones. Independent Git
+  repositories reset in parallel. Sources with overlapping checkout paths or
+  shared Git metadata reset in source-key order.
 - `glock tag --preview` shows the planned tag, source ref, and destination.
   Combine it with `--skip-push`, `--current`, or `--pre-pull=false` to preview
   the options you intend to use.

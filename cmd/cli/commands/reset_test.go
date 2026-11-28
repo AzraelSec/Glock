@@ -2,6 +2,7 @@ package commands
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -9,9 +10,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/AzraelSec/glock/internal/config"
 	"github.com/AzraelSec/glock/internal/dependency"
+	"github.com/AzraelSec/glock/internal/git"
 )
 
 func runResetGit(t *testing.T, dir string, args ...string) string {
@@ -133,6 +136,112 @@ func TestResetSerializesSourcesSharingCheckout(t *testing.T) {
 	}
 }
 
+func TestResetSerializesRecursiveSubmoduleCheckout(t *testing.T) {
+	root := t.TempDir()
+	upstream := resetCheckout(t, root, "upstream")
+	parent := resetCheckout(t, root, "parent")
+	runResetGit(t, parent, "-c", "protocol.file.allow=always", "submodule", "add", "-q", upstream, "child")
+	runResetGit(t, parent, "commit", "-qm", "record initial submodule commit")
+	runResetGit(t, parent, "tag", "parent-release")
+	parentRelease := runResetGit(t, parent, "rev-parse", "HEAD")
+	child := filepath.Join(parent, "child")
+	runResetGit(t, child, "commit", "--allow-empty", "-qm", "new submodule release")
+	runResetGit(t, child, "tag", "child-release")
+	childRelease := runResetGit(t, child, "rev-parse", "HEAD")
+	runResetGit(t, parent, "add", "child")
+	runResetGit(t, parent, "commit", "-qm", "record new submodule commit")
+	runResetGit(t, parent, "config", "submodule.recurse", "true")
+	if err := os.Symlink(child, filepath.Join(root, "child-alias")); err != nil {
+		t.Fatal(err)
+	}
+	setResetConfig(t, root, `  submodule: {type: github, url: 'https://example.com/org/child.git', head: child-release, path: child-alias}
+  parent: {type: github, url: 'https://example.com/org/parent.git', head: parent-release, path: parent}
+`)
+
+	runReset(t, []string{"--skip-pull"})
+	if head := runResetGit(t, parent, "rev-parse", "HEAD"); head != parentRelease {
+		t.Errorf("parent HEAD = %s, want %s", head, parentRelease)
+	}
+	if head := runResetGit(t, child, "rev-parse", "HEAD"); head != childRelease {
+		t.Errorf("submodule HEAD = %s, want %s after its parent reset", head, childRelease)
+	}
+}
+
+func TestResetRunsIndependentGitDirectoriesConcurrently(t *testing.T) {
+	root := t.TempDir()
+	primary := resetCheckout(t, root, "primary ")
+	independent := resetCheckout(t, root, "primary sibling")
+	nested := resetCheckout(t, primary, "nested")
+	linked := filepath.Join(root, "linked")
+	runResetGit(t, nested, "worktree", "add", "-q", "--detach", linked)
+	alias := filepath.Join(root, "alias")
+	if err := os.Symlink(primary, alias); err != nil {
+		t.Fatal(err)
+	}
+	targets := []config.LiveRepo{
+		{Name: "first", GitConfig: git.Repo{Path: primary, Refs: "first"}},
+		{Name: "independent", GitConfig: git.Repo{Path: independent, Refs: "independent"}},
+		{Name: "second", GitConfig: git.Repo{Path: alias, Refs: "second"}},
+		{Name: "third", GitConfig: git.Repo{Path: linked, Refs: "third"}},
+		{Name: "z-nested", GitConfig: git.Repo{Path: nested, Refs: "z-nested"}},
+	}
+	g, err := git.NewGitCLI()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	firstStarted, independentStarted := make(chan struct{}), make(chan struct{})
+	firstFinished, secondFinished := make(chan struct{}), make(chan struct{})
+	thirdFinished := make(chan struct{})
+
+	results := resetRepositories(g, targets, func(repo git.Repo) (bool, error) {
+		switch repo.Refs {
+		case "first":
+			close(firstStarted)
+			select {
+			case <-independentStarted:
+				close(firstFinished)
+			case <-ctx.Done():
+				return false, errors.New("independent checkout did not start during first reset")
+			}
+		case "independent":
+			close(independentStarted)
+			select {
+			case <-firstStarted:
+			case <-ctx.Done():
+				return false, errors.New("first checkout did not start during independent reset")
+			}
+		case "second":
+			select {
+			case <-firstFinished:
+				close(secondFinished)
+			default:
+				return false, errors.New("symlink alias ran before first reset finished")
+			}
+		case "third":
+			select {
+			case <-secondFinished:
+				close(thirdFinished)
+			default:
+				return false, errors.New("linked worktree ran before second reset finished")
+			}
+		case "z-nested":
+			select {
+			case <-thirdFinished:
+			default:
+				return false, errors.New("nested checkout ran before linked worktree reset finished")
+			}
+		}
+		return false, nil
+	})
+	for i, result := range results {
+		if result.err != nil {
+			t.Errorf("%s: %v", targets[i].Name, result.err)
+		}
+	}
+}
+
 func TestResetExcludesSourcesBeforeCheckingWorkingTrees(t *testing.T) {
 	root := t.TempDir()
 	dirty := resetCheckout(t, root, "local-dirty")
@@ -241,12 +350,16 @@ func TestResetCLIReturnsNonzero(t *testing.T) {
 	}
 
 	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "not-a-repo"), 0700); err != nil {
+		t.Fatal(err)
+	}
 	resetCheckout(t, root, "missing-ref")
 	resetCheckout(t, root, "no-upstream")
 	good := resetCheckout(t, root, "good")
 	runResetGit(t, good, "tag", "release")
 	setResetConfig(t, root, `  missing-ref: {type: github, url: 'https://example.com/org/repo.git', head: unknown, path: missing-ref}
   no-upstream: {type: github, url: 'https://example.com/org/repo.git', head: main, path: no-upstream}
+  not-a-repo: {type: github, url: 'https://example.com/org/repo.git', head: main, path: not-a-repo}
   working-tag: {type: github, url: 'https://example.com/org/repo.git', head: release, path: good}
 `)
 
@@ -257,7 +370,7 @@ func TestResetCLIReturnsNonzero(t *testing.T) {
 	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
 		t.Fatalf("expected exit status 1, got %v\n%s", err, out)
 	}
-	for _, want := range []string{`missing-ref: switch to "unknown"`, `no-upstream: pull branch "main"`} {
+	for _, want := range []string{`missing-ref: switch to "unknown"`, `no-upstream: pull branch "main"`, `not-a-repo: locate Git common directory`} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("missing %q in output:\n%s", want, out)
 		}

@@ -35,6 +35,11 @@ func (gc GitCLI) Clone(ops CloneOps) error {
 		Run()
 }
 
+func (gc GitCLI) CommonDir(repo Repo) (string, error) {
+	out, _, err := gc.builder().SetRepo(repo).Arg("rev-parse", "--git-common-dir").run()
+	return strings.TrimSuffix(string(out), "\n"), err
+}
+
 func (gc GitCLI) ListRemotes(repo Repo) ([]Remote, error) {
 	remotes := make([]Remote, 0)
 	out, err := gc.builder().
