@@ -63,10 +63,10 @@ To get started with Glock, follow these simple steps:
 ## Configuration
 
 A **project** is the set of sources, components, workspaces, and tasks defined
-in one `glock.yml`. Glock uses the file named by `GLOCK_CONFIG_PATH` when set.
-Otherwise it looks for the nearest `glock.yml` in the current directory or up
-to 20 parent directories. The directory containing the file is the **project
-root**. Relative source paths are resolved from there.
+in one `glock.yml`. Put the file in your project root and run Glock from there
+or from a subdirectory. Glock looks for `glock.yml` in the current directory,
+then walks up to 20 parent directories, using the first match. Relative source
+paths are resolved from the directory containing that file.
 
 ### How the pieces fit
 
@@ -76,17 +76,8 @@ components. A **task** defines a one-shot command that a **lifecycle hook** runs
 during setup or cleanup.
 
 In the [example configuration](glock.example.yml), the `api` and `api-docs`
-components share one Git checkout.
-
-```mermaid
-flowchart TD
-    project["Project · glock.yml"] --> workspace["Workspace · backend-focused"]
-    workspace -->|groups| api["Component · api"]
-    workspace -->|groups| docs["Component · api-docs"]
-    api -->|uses| backend["Source · backend"]
-    docs -->|uses| backend
-    backend -->|local path| checkout["Execution directory · backend/"]
-```
+components both use the `backend` source and run from its Git checkout at
+`backend/`. The `backend-focused` workspace groups those two components.
 
 ### `sources`
 
@@ -94,11 +85,15 @@ Each key in `sources` names a location that provides files. For example,
 `backend` names a Git checkout at `backend/` and `tools` points to an existing
 directory at `/opt/acme/tools`. Each source requires a `type` and a local `path`.
 
-| `type` | Source configuration |
-| --- | --- |
-| `github` | Required `url` for the Git repository and `head` for its configured branch or tag. Optional `updater` and `exclude_tag`. |
-| `http`, `s3` | Required `url` for the remote content. Populate the local directory before running a component that uses it. |
-| `filesystem` | `path` points to an existing directory. Use an absolute path or a path relative to the project root. |
+- `github` requires the repository `url` and a branch or tag in `head`. Use
+  `glock init local` to clone the checkout.
+- `filesystem` uses an existing directory. Its `path` can be absolute or
+  relative to the project root.
+- `http` requires a `url`. Populate `path` manually before starting a
+  component that uses the source.
+
+**Planned for a future release:** S3 downloads. The schema accepts `s3`
+entries, but Glock does not download their contents yet.
 
 Remote source paths must be relative and contain no `..` segments. A Git
 source's `path` must name a subdirectory of the project root. Symlinks may
@@ -115,14 +110,15 @@ Each key in `components` names a runnable unit, such as `api`, `SPA`, or
 `local-proxy`. Its **execution directory** is the working directory for both
 the main process and its lifecycle tasks.
 
-| Field | Meaning |
-| --- | --- |
-| `run` | Required shell command. For example, `SPA` runs `pnpm run dev`. |
-| `source` | Optional key from `sources`. `SPA` uses `frontend`, so its execution directory is `frontend/`. A component without a source, such as `local-proxy`, runs in the project root. |
-| `env_filenames` | Optional list of dotenv files relative to the execution directory. In the example, `api` loads `.env` then `.env.local`, so values from `.env.local` win. Environment variables set in the launching shell take precedence over both files. |
-| `on` | Optional lifecycle hooks for this component. |
-| `depends_on` | Optional component keys that must start before this component's startup hooks run. |
-| `readiness` | Optional startup check that proves the component is ready to use. |
+- `run` is the required shell command. For example, `SPA` runs `pnpm run dev`.
+- `source` is an optional key from `sources`. `SPA` uses `frontend` and runs
+  from `frontend/`. Components without a source run from the project root.
+- `env_filenames` lists optional dotenv files relative to the execution
+  directory. Later files take precedence over earlier ones. Environment
+  variables from the launching shell take precedence over all dotenv files.
+- `on` defines optional lifecycle hooks for the component.
+- `depends_on` names prerequisites that must start before this component's
+  startup hooks run. `readiness` defines an optional startup check.
 
 ### Readiness and dependencies
 
@@ -254,9 +250,9 @@ on shutdown.
 - `glock init local` clones the Git sources from the resolved config.
 - `glock init remote <url> [dir]` downloads the config into the target directory
   before cloning. After a partial failure, fix the reported error and run
-  `glock init local` from that directory, or point `GLOCK_CONFIG_PATH` at the
-  downloaded file. Glock verifies the checkout root, origin URL, checked-out
-  commit, and readable Git index before skipping an existing checkout.
+  `glock init local` from that directory. Glock verifies the checkout root,
+  origin URL, checked-out commit, and readable Git index before skipping an
+  existing checkout.
 
 ### Work with Git sources
 
