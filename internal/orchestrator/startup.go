@@ -349,9 +349,11 @@ func (o *Orchestrator) runStart(start *componentStart, deps map[string]*componen
 	} else {
 		exitState = <-exit
 	}
-	if err == nil && exitState == process.Failed && report != nil {
+	if err == nil && exitState == process.Failed {
 		failure := fmt.Errorf("component %s failed", name)
-		report(failure)
+		if report != nil {
+			report(failure)
+		}
 		// A concurrent manual stop or full shutdown may already own cleanup.
 		start.result = errors.Join(failure, o.cleanupFailedStart(start))
 	}
