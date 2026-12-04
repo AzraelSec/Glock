@@ -281,12 +281,19 @@ func (gc GitCLI) CheckTag(repo Repo, tag string, ref BranchName) error {
 	if err := gc.builder().SetRepo(repo).Arg("check-ref-format", tagRef).Run(); err != nil {
 		return fmt.Errorf("invalid tag name %q", tag)
 	}
-	exists, err := gc.hasRef(repo, tagRef)
+	refs, err := gc.builder().SetRepo(repo).
+		Arg("for-each-ref", "--format=%(refname)", "refs/tags/").
+		RunWithOutput()
 	if err != nil {
 		return err
 	}
-	if exists {
-		return fmt.Errorf("tag %q already exists", tag)
+	for existing := range strings.SplitSeq(refs, "\n") {
+		if existing == tagRef {
+			return fmt.Errorf("tag %q already exists", tag)
+		}
+		if strings.HasPrefix(existing, tagRef+"/") || strings.HasPrefix(tagRef, existing+"/") {
+			return fmt.Errorf("tag %q conflicts with existing tag %q", tag, strings.TrimPrefix(existing, "refs/tags/"))
+		}
 	}
 	err = gc.builder().SetRepo(repo).Arg("rev-parse", "--verify", "--end-of-options", string(ref)+"^{commit}").Run()
 	if err != nil {
