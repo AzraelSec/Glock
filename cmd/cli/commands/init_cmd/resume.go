@@ -31,10 +31,21 @@ func cloneOrResume(g git.Git, ops git.CloneOps) (bool, error) {
 	if !info.IsDir() {
 		return false, fmt.Errorf("destination %s exists and is not a directory", ops.Path)
 	}
+	// Verify the checkout selected by -C, including its own index.
+	env := make([]string, 0)
+	for _, entry := range os.Environ() {
+		key, _, _ := strings.Cut(entry, "=")
+		switch key {
+		case "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OPTIONAL_LOCKS":
+			continue
+		}
+		env = append(env, entry)
+	}
+	env = append(env, "GIT_OPTIONAL_LOCKS=0")
 	gitOutput := func(args ...string) (string, error) {
 		full := append([]string{"-C", ops.Path}, args...)
 		cmd := exec.Command("git", full...)
-		cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
+		cmd.Env = env
 		output, err := cmd.Output()
 		return strings.TrimSuffix(string(output), "\n"), err
 	}
@@ -61,9 +72,9 @@ func cloneOrResume(g git.Git, ops git.CloneOps) (bool, error) {
 	if expected != actual {
 		return false, fmt.Errorf("destination %s is inside a different Git checkout (%s)", ops.Path, top)
 	}
-	origin, err := gitOutput("config", "--local", "--get", "remote.origin.url")
+	origin, err := gitOutput("config", "--local", "--get-all", "remote.origin.url")
 	if err != nil || origin != string(ops.Remote) {
-		return false, fmt.Errorf("destination %s has no matching origin for %s", ops.Path, ops.Remote)
+		return false, fmt.Errorf("destination %s does not have a single matching origin for %s", ops.Path, ops.Remote)
 	}
 	if _, err = gitOutput("rev-parse", "--verify", "HEAD^{commit}"); err != nil {
 		return false, fmt.Errorf("destination %s has no checked-out commit; inspect the partial checkout", ops.Path)
@@ -84,7 +95,7 @@ func cloneOrResume(g git.Git, ops git.CloneOps) (bool, error) {
 		return false, fmt.Errorf("destination %s has no usable checkout index; inspect the partial checkout", ops.Path)
 	}
 	check := exec.Command("git", "-C", ops.Path, "-c", "core.fsmonitor=false", "ls-files", "--stage", "-z")
-	check.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
+	check.Env = env
 	check.Stdout = io.Discard
 	if err := check.Run(); err != nil {
 		return false, fmt.Errorf("destination %s has an unreadable checkout index; inspect the partial checkout", ops.Path)
