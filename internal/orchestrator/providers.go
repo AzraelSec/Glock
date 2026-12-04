@@ -63,7 +63,7 @@ func (o *Orchestrator) Components(ws string) []runtime.ComponentEntry {
 // the UI thread never blocks the collector (and vice versa).
 func (o *Orchestrator) RecentEvents(limit int) []event.Event {
 	o.eventsMu.Lock()
-	out := o.events.snapshotNewest(limit)
+	out := o.events.snapshotNewest(0)
 	o.eventsMu.Unlock()
 
 	// The async bus stamps timestamps before enqueueing, so arrival
@@ -72,6 +72,9 @@ func (o *Orchestrator) RecentEvents(limit int) []event.Event {
 	slices.SortFunc(out, func(a, b event.Event) int {
 		return b.Timestamp.Compare(a.Timestamp)
 	})
+	if limit > 0 && limit < len(out) {
+		return out[:limit]
+	}
 	return out
 }
 

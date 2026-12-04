@@ -161,21 +161,23 @@ func (b *bus) drainAndClose() {
 	b.mu.Unlock()
 }
 
-// deliver snapshots matching subscribers, then sends to each while
+// deliver snapshots subscribers, then sends to each while
 // holding the subscription's own mutex. This serializes the send with
 // Cancel (which closes the channel under the same mutex), so a send on
 // a closed channel is impossible.
 func (b *bus) deliver(e Event) {
 	b.mu.RLock()
-	var matching []*subscription
+	subs := make([]*subscription, 0, len(b.subs))
 	for _, sub := range b.subs {
-		if sub.filter(e) {
-			matching = append(matching, sub)
-		}
+		subs = append(subs, sub)
 	}
 	b.mu.RUnlock()
 
-	for _, sub := range matching {
+	// Filters may call back into the bus, including canceling a subscription.
+	for _, sub := range subs {
+		if !sub.filter(e) {
+			continue
+		}
 		sub.mu.Lock()
 		if !sub.closed {
 			select {
