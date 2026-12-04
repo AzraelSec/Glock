@@ -43,6 +43,8 @@ func selectedComponents(cfg *config.Config, repos []string) ([]string, error) {
 	return names, nil
 }
 
+var errOutputDrainTimeout = errors.New("output incomplete: terminal writer did not drain before shutdown")
+
 func startFactory(dm *dependency.Manager) *cobra.Command {
 	var repos []string
 	cmd := &cobra.Command{Use: "start", Short: "Start the development stack 🚀", RunE: func(cmd *cobra.Command, args []string) error {
@@ -56,7 +58,10 @@ func startFactory(dm *dependency.Manager) *cobra.Command {
 		}
 		ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
+		cmd.SilenceErrors = false
 		if err := runStart(ctx, project, names, cmd.OutOrStdout(), cmd.ErrOrStderr()); err != nil {
+			// Cobra's synchronous error write could block on the same terminal pipe.
+			cmd.SilenceErrors = errors.Is(err, errOutputDrainTimeout)
 			return err
 		}
 		fmt.Fprintln(cmd.OutOrStdout(), color.GreenString("Execution completed"))
@@ -162,7 +167,7 @@ func runStart(ctx context.Context, project *config.Project, names []string, stdo
 	select {
 	case <-outputDone:
 	case <-time.After(2 * time.Second):
-		err = errors.Join(err, errors.New("output incomplete: terminal writer did not drain before shutdown"))
+		err = errors.Join(err, errOutputDrainTimeout)
 	}
 	select {
 	case e := <-outputErrors:
