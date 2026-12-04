@@ -71,6 +71,42 @@ func startFactory(dm *dependency.Manager) *cobra.Command {
 	return cmd
 }
 
+// startOutput tracks an unfinished line on a single output destination.
+type startOutput struct {
+	dest    io.Writer
+	owner   string
+	writer  *log.TagStreamWriter
+	partial bool
+}
+
+func (o *startOutput) endLine() error {
+	if !o.partial {
+		return nil
+	}
+	o.partial = false
+	_, err := io.WriteString(o.writer, "\n")
+	return err
+}
+
+func (o *startOutput) write(owner, name, text string, newline bool) error {
+	if o.writer == nil || o.owner != owner {
+		if err := o.endLine(); err != nil {
+			return err
+		}
+		o.owner = owner
+		o.writer = log.NewTagStreamWriter(name, o.dest)
+	}
+	if newline {
+		text += "\n"
+	}
+	if text == "" {
+		return nil
+	}
+	_, err := io.WriteString(o.writer, text)
+	o.partial = !newline
+	return err
+}
+
 func runStart(ctx context.Context, project *config.Project, names []string, stdout, stderr io.Writer) (err error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -79,7 +115,8 @@ func runStart(ctx context.Context, project *config.Project, names []string, stdo
 	outputDone := make(chan struct{})
 	go func() {
 		defer close(outputDone)
-		writers := map[string]*log.TagStreamWriter{}
+		out := startOutput{dest: stdout}
+		errOut := startOutput{dest: stderr}
 		failed := false
 		reportErr := func(e error) {
 			if !failed {
@@ -90,6 +127,10 @@ func runStart(ctx context.Context, project *config.Project, names []string, stdo
 		}
 		writeStatus := func(message string) {
 			if !failed {
+				if err := errOut.endLine(); err != nil {
+					reportErr(err)
+					return
+				}
 				if _, err := fmt.Fprintln(stderr, message); err != nil {
 					reportErr(err)
 				}
@@ -136,31 +177,18 @@ func runStart(ctx context.Context, project *config.Project, names []string, stdo
 				if line.Truncated || failed {
 					continue
 				}
-				key := line.Kind + ":" + line.Name + ":" + line.Stream
-				writer := writers[key]
-				if writer == nil {
-					dest := stdout
-					if line.Stream == "stderr" {
-						dest = stderr
-					}
-					writer = log.NewTagStreamWriter(line.Name, dest)
-					writers[key] = writer
+				dest := &out
+				if line.Stream == "stderr" {
+					dest = &errOut
 				}
-				text := line.Line
-				if line.Newline {
-					text += "\n"
-				}
-				if _, e := fmt.Fprint(writer, text); e != nil {
+				if e := dest.write(line.Kind+":"+line.Name, line.Name, line.Line, line.Newline); e != nil {
 					reportErr(e)
 				}
 			}
 		}
 		loss := run.OutputLoss()
 		if !failed && (loss.DroppedChunks > 0 || loss.TruncatedDrains > 0) {
-			_, e := fmt.Fprintf(stderr, "[glock] warning: output incomplete (%d chunks dropped, %d pipe drains truncated)\n", loss.DroppedChunks, loss.TruncatedDrains)
-			if e != nil {
-				reportErr(e)
-			}
+			writeStatus(fmt.Sprintf("[glock] warning: output incomplete (%d chunks dropped, %d pipe drains truncated)", loss.DroppedChunks, loss.TruncatedDrains))
 		}
 	}()
 	err = run.Wait()
