@@ -21,7 +21,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func selectedComponents(cfg *config.ConfigV2, repos []string) ([]string, error) {
+func selectedComponents(cfg *config.Config, repos []string) ([]string, error) {
 	selected := map[string]bool{}
 	for _, name := range repos {
 		src, ok := cfg.Sources[name]

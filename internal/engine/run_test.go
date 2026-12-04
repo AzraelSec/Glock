@@ -13,7 +13,7 @@ import (
 
 func TestRunOwnsCleanupWithoutFrontend(t *testing.T) {
 	dir := t.TempDir()
-	project := &config.Project{Root: dir, Config: &config.ConfigV2{
+	project := &config.Project{Root: dir, Config: &config.Config{
 		Components: map[string]config.Component{
 			"one":     {Run: "true", On: &config.On{Shutdown: []string{"check-sibling"}}},
 			"bad":     {Run: "exit 7", On: &config.On{Shutdown: []string{"release"}}},
@@ -34,7 +34,7 @@ func TestRunOwnsCleanupWithoutFrontend(t *testing.T) {
 
 func TestInterruptRetainsFailuresDuringComponentCleanup(t *testing.T) {
 	dir := t.TempDir()
-	cfg := &config.ConfigV2{
+	cfg := &config.Config{
 		Components: map[string]config.Component{
 			"first":  {Run: "exit 1", On: &config.On{Shutdown: []string{"hold"}}},
 			"second": {Run: "while [ ! -f holding ]; do sleep .01; done; exit 9", On: &config.On{Shutdown: []string{"record"}}},
@@ -75,7 +75,7 @@ func TestInterruptRetainsFailuresDuringComponentCleanup(t *testing.T) {
 
 func TestInterruptDuringApplicationRollbackPreservesStartupFailure(t *testing.T) {
 	dir := t.TempDir()
-	project := &config.Project{Root: dir, Config: &config.ConfigV2{
+	project := &config.Project{Root: dir, Config: &config.Config{
 		On: &config.On{Startup: []string{"fail"}, Shutdown: []string{"rollback"}},
 		Tasks: map[string]config.Task{
 			"fail":     {Run: "exit 7"},

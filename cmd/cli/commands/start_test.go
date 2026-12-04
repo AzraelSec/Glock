@@ -17,7 +17,7 @@ import (
 
 func TestStartSelection(t *testing.T) {
 	source := "repo"
-	cfg := &config.ConfigV2{Sources: map[string]config.Source{"repo": {Type: config.SourceTypeGitHub}}, Components: map[string]config.Component{"a": {Source: &source}, "b": {Source: &source}, "service": {}}}
+	cfg := &config.Config{Sources: map[string]config.Source{"repo": {Type: config.SourceTypeGitHub}}, Components: map[string]config.Component{"a": {Source: &source}, "b": {Source: &source}, "service": {}}}
 	names, err := selectedComponents(cfg, []string{"repo"})
 	if err != nil || strings.Join(names, ",") != "a,b" {
 		t.Fatalf("%v %v", names, err)
@@ -32,7 +32,7 @@ func TestStartSelection(t *testing.T) {
 }
 
 func TestStartStreamsHooksAndAllLines(t *testing.T) {
-	cfg, err := config.ParseConfigV2([]byte(`components:
+	cfg, err := config.ParseConfig([]byte(`components:
   api:
     run: 'i=0; while [ "$i" -lt 12000 ]; do echo "line-$i"; i=$((i+1)); done; echo error >&2'
     on: {startup: [setup], shutdown: [cleanup]}
@@ -76,7 +76,7 @@ func TestStartFailureAndCleanup(t *testing.T) {
 	for _, run := range []string{"exit 4", "echo done"} {
 		t.Run(run, func(t *testing.T) {
 			root := t.TempDir()
-			cfg := &config.ConfigV2{Components: map[string]config.Component{"api": {Run: run, On: &config.On{Shutdown: []string{"cleanup"}}}}, Tasks: map[string]config.Task{"cleanup": {Run: "touch cleaned"}}}
+			cfg := &config.Config{Components: map[string]config.Component{"api": {Run: run, On: &config.On{Shutdown: []string{"cleanup"}}}}, Tasks: map[string]config.Task{"cleanup": {Run: "touch cleaned"}}}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			var stdout, stderr bytes.Buffer
@@ -93,7 +93,7 @@ func TestStartFailureAndCleanup(t *testing.T) {
 
 func TestStartCancellationDuringInitialization(t *testing.T) {
 	root := t.TempDir()
-	cfg := &config.ConfigV2{Tasks: map[string]config.Task{"setup": {Run: "trap 'exit 130' INT; touch entered; while :; do sleep 0.01; done"}, "cleanup": {Run: "touch cleaned"}}, On: &config.On{Startup: []string{"setup"}, Shutdown: []string{"cleanup"}}}
+	cfg := &config.Config{Tasks: map[string]config.Task{"setup": {Run: "trap 'exit 130' INT; touch entered; while :; do sleep 0.01; done"}, "cleanup": {Run: "touch cleaned"}}, On: &config.On{Startup: []string{"setup"}, Shutdown: []string{"cleanup"}}}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
@@ -122,7 +122,7 @@ func TestStartCancellationDuringInitialization(t *testing.T) {
 }
 
 func TestStartPropagatesShutdownError(t *testing.T) {
-	cfg := &config.ConfigV2{Components: map[string]config.Component{"api": {Run: "true", On: &config.On{Shutdown: []string{"fail"}}}}, Tasks: map[string]config.Task{"fail": {Run: "exit 7"}}}
+	cfg := &config.Config{Components: map[string]config.Component{"api": {Run: "true", On: &config.On{Shutdown: []string{"fail"}}}}, Tasks: map[string]config.Task{"fail": {Run: "exit 7"}}}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
@@ -135,7 +135,7 @@ func TestStartFilesystemSourceRunsInExistingDirectory(t *testing.T) {
 	projectRoot := t.TempDir()
 	external := t.TempDir()
 	sourceName := "local"
-	cfg := &config.ConfigV2{Sources: map[string]config.Source{sourceName: {Type: config.SourceTypeFilesystem, Path: &external}}, Components: map[string]config.Component{"tool": {Source: &sourceName, Run: "touch component-ran", On: &config.On{Startup: []string{"setup"}, Shutdown: []string{"cleanup"}}}}, Tasks: map[string]config.Task{"setup": {Run: "touch setup-ran"}, "cleanup": {Run: "touch cleanup-ran"}}}
+	cfg := &config.Config{Sources: map[string]config.Source{sourceName: {Type: config.SourceTypeFilesystem, Path: &external}}, Components: map[string]config.Component{"tool": {Source: &sourceName, Run: "touch component-ran", On: &config.On{Startup: []string{"setup"}, Shutdown: []string{"cleanup"}}}}, Tasks: map[string]config.Task{"setup": {Run: "touch setup-ran"}, "cleanup": {Run: "touch cleanup-ran"}}}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	var out, errOut bytes.Buffer
@@ -162,7 +162,7 @@ func TestStartKeepsHealthyComponentsRunning(t *testing.T) {
 				bad.Run = "touch bad-launched"
 				bad.On.Startup = []string{"fail"}
 			}
-			cfg := &config.ConfigV2{
+			cfg := &config.Config{
 				Components: map[string]config.Component{
 					"bad":  bad,
 					"good": {Run: "trap 'exit 0' INT; touch good-started; while [ ! -f bad-cleaned ]; do sleep .01; done; touch good-continued; while :; do sleep .02; done"},
@@ -209,7 +209,7 @@ func TestStartKeepsHealthyComponentsRunning(t *testing.T) {
 }
 
 func TestStartHandlesLongOutputLine(t *testing.T) {
-	cfg := &config.ConfigV2{Components: map[string]config.Component{"long": {Run: "head -c 2097152 /dev/zero | tr '\\0' x; echo"}}}
+	cfg := &config.Config{Components: map[string]config.Component{"long": {Run: "head -c 2097152 /dev/zero | tr '\\0' x; echo"}}}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var out, errOut bytes.Buffer
@@ -236,7 +236,7 @@ func (w *blockingTestWriter) Write(p []byte) (int, error) {
 func TestBlockedOutputDoesNotBlockShutdown(t *testing.T) {
 	writer := &blockingTestWriter{entered: make(chan struct{}), release: make(chan struct{})}
 	defer close(writer.release)
-	cfg := &config.ConfigV2{Components: map[string]config.Component{"one": {Run: "echo hello"}}}
+	cfg := &config.Config{Components: map[string]config.Component{"one": {Run: "echo hello"}}}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	done := make(chan error, 1)
@@ -259,7 +259,7 @@ func TestBlockedOutputDoesNotBlockShutdown(t *testing.T) {
 }
 
 func TestStartPreservesFinalOutputWithoutNewline(t *testing.T) {
-	cfg := &config.ConfigV2{Components: map[string]config.Component{"one": {Run: "printf no-newline"}}}
+	cfg := &config.Config{Components: map[string]config.Component{"one": {Run: "printf no-newline"}}}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	var out, stderr bytes.Buffer
@@ -278,7 +278,7 @@ func TestStartIncludesTransitiveDependenciesAcrossRepos(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	cfg, err := config.ParseConfigV2([]byte(`
+	cfg, err := config.ParseConfig([]byte(`
 sources:
   backend: {type: github, path: backend, url: 'https://example.com/backend.git', head: main}
   frontend: {type: github, path: frontend, url: 'https://example.com/frontend.git', head: main}

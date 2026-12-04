@@ -30,7 +30,7 @@ components:
   first: {source: z, run: echo first}
   second: {source: z, run: echo second}
 `)
-	cfg, err := ParseConfigV2(raw)
+	cfg, err := ParseConfig(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestLoadFileRejectsV1(t *testing.T) {
 }
 
 func TestNoApplicableGitSources(t *testing.T) {
-	cfg, err := ParseConfigV2([]byte("components: {local: {run: echo hello}}\n"))
+	cfg, err := ParseConfig([]byte("components: {local: {run: echo hello}}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestRemoteSourcePathAllowsSymlinkOutsideProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw := []byte("sources: {repo: {type: github, path: linked/repo, url: 'git@github.com:org/repo.git', head: main}}\n")
-	cfg, err := ParseConfigV2(raw)
+	cfg, err := ParseConfig(raw)
 	if err != nil {
 		t.Fatal(err)
 	}

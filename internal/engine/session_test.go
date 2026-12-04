@@ -46,7 +46,7 @@ func waitEngine(t *testing.T, condition func() bool) {
 }
 
 func TestSnapshotHasNoEngineAliases(t *testing.T) {
-	cfg := &config.ConfigV2{Components: map[string]config.Component{"svc": {Run: "sleep 60", EnvFilenames: []string{".env"}}}, Workspaces: map[string][]string{"dev": {"svc"}}}
+	cfg := &config.Config{Components: map[string]config.Component{"svc": {Run: "sleep 60", EnvFilenames: []string{".env"}}}, Workspaces: map[string][]string{"dev": {"svc"}}}
 	o := orchestrator.NewOrchestrator(cfg, t.TempDir())
 	if err := o.StartComponent("svc"); err != nil {
 		t.Fatal(err)
@@ -69,7 +69,7 @@ func TestSnapshotHasNoEngineAliases(t *testing.T) {
 }
 
 func TestSlowFrontendRetainsResultsAndCoalescesState(t *testing.T) {
-	o := orchestrator.NewOrchestrator(&config.ConfigV2{}, t.TempDir())
+	o := orchestrator.NewOrchestrator(&config.Config{}, t.TempDir())
 	s := NewSession(o)
 	defer s.Close()
 	nextNotification(t, s)
@@ -109,7 +109,7 @@ func TestSlowFrontendRetainsResultsAndCoalescesState(t *testing.T) {
 
 func TestShutdownLaneCancelsSaturatedWorkers(t *testing.T) {
 	dir := t.TempDir()
-	cfg := &config.ConfigV2{Components: make(map[string]config.Component), Tasks: map[string]config.Task{"setup": {Run: "touch entered; sleep 60"}}}
+	cfg := &config.Config{Components: make(map[string]config.Component), Tasks: map[string]config.Task{"setup": {Run: "touch entered; sleep 60"}}}
 	for i := range 8 {
 		cfg.Components[fmt.Sprintf("svc-%d", i)] = config.Component{Run: "touch main-started", On: &config.On{Startup: []string{"setup"}}}
 	}
@@ -146,7 +146,7 @@ func TestShutdownLaneCancelsSaturatedWorkers(t *testing.T) {
 
 func TestDisconnectWithoutConsumerCompletesCleanup(t *testing.T) {
 	dir := t.TempDir()
-	cfg := &config.ConfigV2{Tasks: map[string]config.Task{"cleanup": {Run: "touch cleaned"}}, Components: map[string]config.Component{"svc": {Run: "sleep 60", On: &config.On{Shutdown: []string{"cleanup"}}}}}
+	cfg := &config.Config{Tasks: map[string]config.Task{"cleanup": {Run: "touch cleaned"}}, Components: map[string]config.Component{"svc": {Run: "sleep 60", On: &config.On{Shutdown: []string{"cleanup"}}}}}
 	o := orchestrator.NewOrchestratorWithOptions(cfg, dir, orchestrator.Options{StopTimeout: 30 * time.Millisecond})
 	if err := o.StartComponent("svc"); err != nil {
 		t.Fatal(err)
@@ -174,7 +174,7 @@ func TestDisconnectWithoutConsumerCompletesCleanup(t *testing.T) {
 }
 
 func TestOutputSelectionRevisionRejectsStaleCommands(t *testing.T) {
-	o := orchestrator.NewOrchestrator(&config.ConfigV2{}, t.TempDir())
+	o := orchestrator.NewOrchestrator(&config.Config{}, t.TempDir())
 	s := NewSession(o)
 	defer s.Close()
 	newest := runtime.OutputTarget{Kind: runtime.TaskOutput, Name: "new"}
@@ -254,7 +254,7 @@ func TestSnapshotOmitsEnvironmentValues(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("PRIVATE_SENTINEL=supersecretvalue\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	cfg := &config.ConfigV2{Components: map[string]config.Component{"svc": {Run: "sleep 10", EnvFilenames: []string{".env"}}}}
+	cfg := &config.Config{Components: map[string]config.Component{"svc": {Run: "sleep 10", EnvFilenames: []string{".env"}}}}
 	o := orchestrator.NewOrchestrator(cfg, dir)
 	if err := o.StartComponent("svc"); err != nil {
 		t.Fatal(err)

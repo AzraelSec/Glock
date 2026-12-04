@@ -19,7 +19,7 @@ import (
 
 func startupConfig(t *testing.T, dir, body string) *Orchestrator {
 	t.Helper()
-	cfg, err := config.ParseConfigV2([]byte(body))
+	cfg, err := config.ParseConfig([]byte(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func TestReadinessHTTPAndTCP(t *testing.T) {
 	server.Start()
 	t.Cleanup(server.Close)
 
-	o := NewOrchestrator(&config.ConfigV2{}, t.TempDir())
+	o := NewOrchestrator(&config.Config{}, t.TempDir())
 	t.Cleanup(func() { _ = o.Close() })
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()

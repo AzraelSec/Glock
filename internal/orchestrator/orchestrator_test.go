@@ -14,8 +14,8 @@ import (
 	"github.com/AzraelSec/glock/internal/task"
 )
 
-func testConfig() *config.ConfigV2 {
-	return &config.ConfigV2{
+func testConfig() *config.Config {
+	return &config.Config{
 		Sources: map[string]config.Source{
 			"backend": {
 				Type: "github",
@@ -227,7 +227,7 @@ func TestStartComponent_ResolvesEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cfg := &config.ConfigV2{
+	cfg := &config.Config{
 		Components: map[string]config.Component{
 			"svc": {
 				Run:          "echo svc",
@@ -254,7 +254,7 @@ func TestStartComponent_ResolvesEnv(t *testing.T) {
 }
 
 func TestStopComponent(t *testing.T) {
-	cfg := &config.ConfigV2{
+	cfg := &config.Config{
 		Components: map[string]config.Component{
 			"svc": {Run: "sleep 10"},
 		},
@@ -284,7 +284,7 @@ func TestStopComponent(t *testing.T) {
 }
 
 func TestRestartComponent(t *testing.T) {
-	cfg := &config.ConfigV2{
+	cfg := &config.Config{
 		Components: map[string]config.Component{
 			"svc": {Run: "echo hello"},
 		},
@@ -315,7 +315,7 @@ func TestRestartComponent(t *testing.T) {
 }
 
 func TestRunTask(t *testing.T) {
-	cfg := &config.ConfigV2{
+	cfg := &config.Config{
 		Tasks: map[string]config.Task{
 			"hello-task": {Description: "hello-task", Run: "echo hello"},
 		},
@@ -343,7 +343,7 @@ func TestRunTask(t *testing.T) {
 func TestRunTask_UsesExecDir(t *testing.T) {
 	tmp := t.TempDir()
 
-	cfg := &config.ConfigV2{
+	cfg := &config.Config{
 		Tasks: map[string]config.Task{
 			"pwd": {Description: "print working dir", Run: "pwd"},
 		},
@@ -376,7 +376,7 @@ func TestRunTask_UsesExecDir(t *testing.T) {
 }
 
 func TestStart_StartupTasks(t *testing.T) {
-	cfg := &config.ConfigV2{
+	cfg := &config.Config{
 		Tasks: map[string]config.Task{
 			"startup": {Description: "startup", Run: "echo startup"},
 		},
@@ -417,7 +417,7 @@ func TestStart_StartupTasks(t *testing.T) {
 }
 
 func TestStop_StopsProcesses(t *testing.T) {
-	cfg := &config.ConfigV2{
+	cfg := &config.Config{
 		Components: map[string]config.Component{
 			"svc": {Run: "sleep 10"},
 		},
@@ -542,7 +542,7 @@ func TestLoadEnv_LaterFileWins(t *testing.T) {
 }
 
 func TestTasks(t *testing.T) {
-	cfg := &config.ConfigV2{
+	cfg := &config.Config{
 		Tasks: map[string]config.Task{
 			"lint":    {Description: "lint", Run: "echo lint"},
 			"unnamed": {Run: "echo unnamed"}, // no description
@@ -572,7 +572,7 @@ func TestTasks(t *testing.T) {
 func TestStartComponent_RunsStartupTasks(t *testing.T) {
 	tmp := t.TempDir()
 
-	cfg := &config.ConfigV2{
+	cfg := &config.Config{
 		Tasks: map[string]config.Task{
 			"touch": {Description: "touch", Run: "touch marker"},
 		},
@@ -610,7 +610,7 @@ func TestStartComponent_RunsStartupTasks(t *testing.T) {
 }
 
 func TestStartComponent_StartupTaskFails(t *testing.T) {
-	cfg := &config.ConfigV2{
+	cfg := &config.Config{
 		Tasks: map[string]config.Task{
 			"fail": {Description: "fail", Run: "exit 42"},
 		},
@@ -641,7 +641,7 @@ func TestStartComponent_StartupTaskFails(t *testing.T) {
 func TestStopComponent_RunsShutdownTasks(t *testing.T) {
 	tmp := t.TempDir()
 
-	cfg := &config.ConfigV2{
+	cfg := &config.Config{
 		Tasks: map[string]config.Task{
 			"cleanup": {Description: "cleanup", Run: "touch cleanup-marker"},
 		},
@@ -676,7 +676,7 @@ func TestStopComponent_RunsShutdownTasks(t *testing.T) {
 }
 
 func TestStopComponent_NotRunning(t *testing.T) {
-	cfg := &config.ConfigV2{
+	cfg := &config.Config{
 		Tasks: map[string]config.Task{
 			"cleanup": {Description: "cleanup", Run: "touch cleanup-marker"},
 		},
@@ -707,7 +707,7 @@ func TestStopComponent_NotRunning(t *testing.T) {
 }
 
 func TestStartWorkspace_StartsAll(t *testing.T) {
-	cfg := &config.ConfigV2{
+	cfg := &config.Config{
 		Components: map[string]config.Component{
 			"svc1": {Run: "sleep 10"},
 			"svc2": {Run: "sleep 10"},
@@ -764,7 +764,7 @@ func TestStartComponent_StartupTaskInheritsEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cfg := &config.ConfigV2{
+	cfg := &config.Config{
 		Tasks: map[string]config.Task{
 			"show": {Description: "show env", Run: "echo $FROM_ENV > env-marker"},
 		},
@@ -800,7 +800,7 @@ func TestStartComponent_StartupTaskInheritsEnv(t *testing.T) {
 }
 
 func TestStartWorkspace_SkipsRunning(t *testing.T) {
-	cfg := &config.ConfigV2{
+	cfg := &config.Config{
 		Components: map[string]config.Component{
 			"svc1": {Run: "sleep 10"},
 			"svc2": {Run: "sleep 10"},
@@ -837,7 +837,7 @@ func TestStartWorkspace_SkipsRunning(t *testing.T) {
 }
 
 func TestStartWorkspace_RestartsFailed(t *testing.T) {
-	cfg := &config.ConfigV2{
+	cfg := &config.Config{
 		Components: map[string]config.Component{
 			"svc": {Run: "sleep 10"},
 		},
@@ -877,7 +877,7 @@ func TestStartWorkspace_RestartsFailed(t *testing.T) {
 }
 
 func TestStopWorkspace_StopsAll(t *testing.T) {
-	cfg := &config.ConfigV2{
+	cfg := &config.Config{
 		Components: map[string]config.Component{
 			"svc1": {Run: "sleep 10"},
 			"svc2": {Run: "sleep 10"},
@@ -934,7 +934,7 @@ func TestStopWorkspace_StopsAll(t *testing.T) {
 }
 
 func TestStopWorkspace_SkipsNotRunning(t *testing.T) {
-	cfg := &config.ConfigV2{
+	cfg := &config.Config{
 		Components: map[string]config.Component{
 			"svc1": {Run: "sleep 10"},
 			"svc2": {Run: "sleep 10"},

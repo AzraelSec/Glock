@@ -17,8 +17,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// ConfigV2 is the Go representation of the v2 glock.yml schema.
-type ConfigV2 struct {
+// Config is the Go representation of the glock.yml schema.
+type Config struct {
 	TagPattern string               `yaml:"tag_pattern,omitempty" json:"tag_pattern,omitempty"`
 	Sources    map[string]Source    `yaml:"sources,omitempty" json:"sources,omitempty"`
 	Components map[string]Component `yaml:"components,omitempty" json:"components,omitempty"`
@@ -96,7 +96,7 @@ var schemaContext = sync.OnceValue(func() compiledSchema {
 	return compiledSchema{ctx: ctx, schema: schemaVal.LookupPath(cue.ParsePath("config"))}
 })
 
-// ParseConfigV2 parses and validates glock.yml data.
+// ParseConfig parses and validates glock.yml data.
 //
 // The pipeline is CUE-first: the raw YAML is decoded into a CUE value
 // (preserving file positions), unified with the embedded schema, and
@@ -104,11 +104,11 @@ var schemaContext = sync.OnceValue(func() compiledSchema {
 // are reported against the user's file. Only then is the YAML decoded
 // into Go structs, followed by referential-integrity checks that the
 // schema cannot express (task keys, source keys, component names).
-func ParseConfigV2(data []byte) (*ConfigV2, error) {
-	return parseConfigV2("glock.yml", data)
+func ParseConfig(data []byte) (*Config, error) {
+	return parseConfig("glock.yml", data)
 }
 
-func parseConfigV2(filename string, data []byte) (*ConfigV2, error) {
+func parseConfig(filename string, data []byte) (*Config, error) {
 	cs := schemaContext()
 
 	yamlFile, err := cueyaml.Extract(filename, data)
@@ -125,7 +125,7 @@ func parseConfigV2(filename string, data []byte) (*ConfigV2, error) {
 		return nil, fmt.Errorf("config validation failed:\n%s", strings.TrimSuffix(cueerrors.Details(err, nil), "\n"))
 	}
 
-	var cfg ConfigV2
+	var cfg Config
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	if err := decoder.Decode(&cfg); errors.Is(err, io.EOF) {
 		return nil, errors.New("config validation failed: no YAML document found")
@@ -144,7 +144,7 @@ func parseConfigV2(filename string, data []byte) (*ConfigV2, error) {
 // express: task keys used in on.* sections, source keys used by
 // components, and component names used by workspaces. All violations
 // are collected (sorted for determinism) and returned together.
-func validateReferences(cfg *ConfigV2) error {
+func validateReferences(cfg *Config) error {
 	var violations []string
 
 	checkTaskRefs := func(section string, keys []string) {

@@ -1,7 +1,7 @@
 # Example glock.yml for the current unversioned schema.
 #
-# This file is validated by TestParseConfigV2_ValidExample in
-# internal/config/config_v2_test.go.
+# This file is validated by TestParseConfig_ValidExample in
+# internal/config/config_test.go.
 
 # Optional Go template rendered for each repository by glock tag.
 tag_pattern: 'v{{ .Now.Format "20060102.150405" }}'

@@ -29,7 +29,7 @@
   config fields, defaults, validation rules, or runtime behavior make the example
   incomplete or inaccurate. Validate it with
   `GLOCK_CONFIG_PATH="$PWD/glock.example.yml" go run ./cmd/cli config validate`
-  and `go test ./internal/config -run TestParseConfigV2_ValidExample`.
+  and `go test ./internal/config -run TestParseConfig_ValidExample`.
 - The config directory is the project root; every source requires `path`. Remote paths are relative to the root; filesystem paths may be absolute or relative and refer to an existing directory. Git paths cannot lexically be the root; symlinks can resolve outside it.
 - Git commands operate once per `github` source. The `head` field gives the
   configured branch or tag.

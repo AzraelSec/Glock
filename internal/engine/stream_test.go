@@ -10,7 +10,7 @@ import (
 )
 
 func TestDisconnectUnblocksOutputDuringInitialization(t *testing.T) {
-	cfg := &config.ConfigV2{Tasks: map[string]config.Task{"chatty": {Run: "i=0; while [ $i -lt 10000 ]; do echo line; i=$((i+1)); done"}}, On: &config.On{Startup: []string{"chatty"}}}
+	cfg := &config.Config{Tasks: map[string]config.Task{"chatty": {Run: "i=0; while [ $i -lt 10000 ]; do echo line; i=$((i+1)); done"}}, On: &config.On{Startup: []string{"chatty"}}}
 	s := OpenProject(&config.Project{Config: cfg, Root: t.TempDir()})
 	defer s.Close()
 	nextNotification(t, s)
@@ -31,7 +31,7 @@ func TestDisconnectUnblocksOutputDuringInitialization(t *testing.T) {
 }
 
 func TestSlowOutputConsumerReportsDroppedChunks(t *testing.T) {
-	cfg := &config.ConfigV2{Tasks: map[string]config.Task{"chatty": {Run: "i=0; while [ $i -lt 30000 ]; do echo line; i=$((i+1)); done"}}, On: &config.On{Startup: []string{"chatty"}}}
+	cfg := &config.Config{Tasks: map[string]config.Task{"chatty": {Run: "i=0; while [ $i -lt 30000 ]; do echo line; i=$((i+1)); done"}}, On: &config.On{Startup: []string{"chatty"}}}
 	s := OpenProject(&config.Project{Config: cfg, Root: t.TempDir()})
 	defer s.Close()
 	nextNotification(t, s)
@@ -52,7 +52,7 @@ func TestSlowOutputConsumerReportsDroppedChunks(t *testing.T) {
 }
 
 func TestInheritedPipeReportsTruncation(t *testing.T) {
-	cfg := &config.ConfigV2{Tasks: map[string]config.Task{"linger": {Run: "sleep 4 & echo done"}}, On: &config.On{Startup: []string{"linger"}}}
+	cfg := &config.Config{Tasks: map[string]config.Task{"linger": {Run: "sleep 4 & echo done"}}, On: &config.On{Startup: []string{"linger"}}}
 	s := OpenProject(&config.Project{Config: cfg, Root: t.TempDir()})
 	defer s.Close()
 	nextNotification(t, s)

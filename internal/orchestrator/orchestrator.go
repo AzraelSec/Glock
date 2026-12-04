@@ -67,7 +67,7 @@ func (r *eventRing) snapshotNewest(limit int) []event.Event {
 // event bus, the Process and Task managers, and the in-memory registries
 // built from configuration.
 type Orchestrator struct {
-	cfg     *config.ConfigV2
+	cfg     *config.Config
 	rootDir string
 
 	bus     event.Bus
@@ -119,7 +119,7 @@ type Options struct {
 }
 
 // NewOrchestrator creates an engine with the default lifecycle deadlines.
-func NewOrchestrator(cfg *config.ConfigV2, rootDir string) *Orchestrator {
+func NewOrchestrator(cfg *config.Config, rootDir string) *Orchestrator {
 	return NewOrchestratorWithOptions(cfg, rootDir, Options{})
 }
 
@@ -127,7 +127,7 @@ func NewOrchestrator(cfg *config.ConfigV2, rootDir string) *Orchestrator {
 // It instantiates the event bus, ProcessManager, and TaskManager, builds
 // static registries from cfg, and subscribes to the bus for the event
 // ring buffer.
-func NewOrchestratorWithOptions(cfg *config.ConfigV2, rootDir string, opts Options) *Orchestrator {
+func NewOrchestratorWithOptions(cfg *config.Config, rootDir string, opts Options) *Orchestrator {
 	if opts.HookTimeout <= 0 {
 		opts.HookTimeout = taskWaitTimeout
 	}

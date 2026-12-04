@@ -8,7 +8,7 @@ import (
 
 // Project is validated configuration and its absolute execution root.
 type Project struct {
-	Config     *ConfigV2
+	Config     *Config
 	Path, Root string
 }
 
@@ -21,7 +21,7 @@ func LoadFile(path string) (*Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg, err := parseConfigV2(absolute, raw)
+	cfg, err := parseConfig(absolute, raw)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", absolute, err)
 	}

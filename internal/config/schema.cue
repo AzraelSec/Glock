@@ -1,6 +1,6 @@
 package config
 
-// Schema for glock.yml (v2 architecture).
+// Schema for glock.yml.
 
 // A relative output directory inside the project folder. Absolute
 // paths and parent-directory traversal are rejected lexically. Symlinks may

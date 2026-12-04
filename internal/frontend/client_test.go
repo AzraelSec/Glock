@@ -38,7 +38,7 @@ func TestEventClientLifecycleOutputAndShutdown(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "input"), []byte("first\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	cfg := &config.ConfigV2{Components: map[string]config.Component{"svc": {Run: "cat input; sleep 60", On: &config.On{Shutdown: []string{"cleanup"}}}}, Workspaces: map[string][]string{"dev": {"svc"}}, Tasks: map[string]config.Task{"cleanup": {Run: "touch cleaned"}, "hello": {Run: "echo task-output"}}}
+	cfg := &config.Config{Components: map[string]config.Component{"svc": {Run: "cat input; sleep 60", On: &config.On{Shutdown: []string{"cleanup"}}}}, Workspaces: map[string][]string{"dev": {"svc"}}, Tasks: map[string]config.Task{"cleanup": {Run: "touch cleaned"}, "hello": {Run: "echo task-output"}}}
 	o := orchestrator.NewOrchestratorWithOptions(cfg, dir, orchestrator.Options{StopTimeout: 30 * time.Millisecond})
 	if err := o.Start(); err != nil {
 		t.Fatal(err)
@@ -106,7 +106,7 @@ func TestEventClientLifecycleOutputAndShutdown(t *testing.T) {
 
 func TestDisconnectUnblocksPendingCommand(t *testing.T) {
 	dir := t.TempDir()
-	cfg := &config.ConfigV2{Tasks: map[string]config.Task{"setup": {Run: "touch entered; sleep 60"}}, Components: map[string]config.Component{"svc": {Run: "sleep 60", On: &config.On{Startup: []string{"setup"}}}}}
+	cfg := &config.Config{Tasks: map[string]config.Task{"setup": {Run: "touch entered; sleep 60"}}, Components: map[string]config.Component{"svc": {Run: "sleep 60", On: &config.On{Startup: []string{"setup"}}}}}
 	o := orchestrator.NewOrchestratorWithOptions(cfg, dir, orchestrator.Options{StopTimeout: 30 * time.Millisecond})
 	s := engine.NewSession(o)
 	defer s.Close()

@@ -62,7 +62,7 @@ func TestApplicationInitializationOrderingAndRollback(t *testing.T) {
 			if fail {
 				second = "exit 42"
 			}
-			cfg := &config.ConfigV2{Tasks: map[string]config.Task{
+			cfg := &config.Config{Tasks: map[string]config.Task{
 				"first": {Run: "printf first > sequence"}, "second": {Run: second},
 				"cleanup": {Run: "printf cleanup >> sequence"},
 			}, On: &config.On{Startup: []string{"first", "second"}, Shutdown: []string{"cleanup"}}}
@@ -116,7 +116,7 @@ func TestRestartReloadsEnvironmentAndUsesHooks(t *testing.T) {
 		}
 	}
 	writeEnv("one")
-	cfg := &config.ConfigV2{Tasks: map[string]config.Task{
+	cfg := &config.Config{Tasks: map[string]config.Task{
 		"up":   {Run: `printf 'up:%s\n' "$GLOCK_RESTART_TEST" >> sequence`},
 		"down": {Run: `printf 'down:%s\n' "$GLOCK_RESTART_TEST" >> sequence`},
 	}, Components: map[string]config.Component{"svc": {Run: "sleep 60", EnvFilenames: []string{".env"}, On: &config.On{Startup: []string{"up"}, Shutdown: []string{"down"}}}}}
@@ -139,7 +139,7 @@ func TestRestartReloadsEnvironmentAndUsesHooks(t *testing.T) {
 
 func TestCleanupAfterExitContinuesFailuresAndRunsOnce(t *testing.T) {
 	dir := t.TempDir()
-	cfg := &config.ConfigV2{Tasks: map[string]config.Task{
+	cfg := &config.Config{Tasks: map[string]config.Task{
 		"fail": {Run: "exit 31"}, "cleanup": {Run: "printf cleaned >> sequence"},
 	}, Components: map[string]config.Component{"svc": {Run: "exit 2", On: &config.On{Shutdown: []string{"fail", "cleanup"}}}}}
 	o := NewOrchestrator(cfg, dir)
@@ -164,7 +164,7 @@ func TestCleanupAfterExitContinuesFailuresAndRunsOnce(t *testing.T) {
 
 func TestShutdownCancelsStartupAndOrdinaryTasks(t *testing.T) {
 	dir := t.TempDir()
-	cfg := &config.ConfigV2{Tasks: map[string]config.Task{
+	cfg := &config.Config{Tasks: map[string]config.Task{
 		"setup":    {Run: "touch setup-entered; sleep 60"},
 		"ordinary": {Run: "sleep 60"}, "cleanup": {Run: "printf cleaned > sequence"},
 	}, Components: map[string]config.Component{"svc": {Run: "touch main-started; sleep 60", On: &config.On{Startup: []string{"setup"}, Shutdown: []string{"cleanup"}}}}}
@@ -207,7 +207,7 @@ func TestShutdownCancelsStartupAndOrdinaryTasks(t *testing.T) {
 
 func TestHookDeadlineTerminatesBeforeRollback(t *testing.T) {
 	dir := t.TempDir()
-	cfg := &config.ConfigV2{Tasks: map[string]config.Task{
+	cfg := &config.Config{Tasks: map[string]config.Task{
 		"hang": {Run: "sleep 60"}, "cleanup": {Run: "touch cleaned"},
 	}, Components: map[string]config.Component{"svc": {Run: "sleep 60", On: &config.On{Startup: []string{"hang"}, Shutdown: []string{"cleanup"}}}}}
 	o := NewOrchestrator(cfg, dir)
@@ -227,7 +227,7 @@ func TestHookDeadlineTerminatesBeforeRollback(t *testing.T) {
 
 func TestConcurrentShutdownSharesErrorsAndCompletesAllHooks(t *testing.T) {
 	dir := t.TempDir()
-	cfg := &config.ConfigV2{Tasks: map[string]config.Task{
+	cfg := &config.Config{Tasks: map[string]config.Task{
 		"fail": {Run: "exit 19"}, "cleanup": {Run: "printf component >> sequence"},
 		"application": {Run: "printf application >> sequence"},
 	}, Components: map[string]config.Component{"svc": {Run: "sleep 60", On: &config.On{Shutdown: []string{"fail", "cleanup"}}}}, On: &config.On{Shutdown: []string{"application"}}}
@@ -266,7 +266,7 @@ func TestHostEnvironmentOverridesFilesForHooksAndProcess(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	cfg := &config.ConfigV2{Tasks: map[string]config.Task{"env": {Run: `printf '%s/%s' "$GLOCK_HOST_TEST" "$GLOCK_FILES_TEST" > hook.env`}}, Components: map[string]config.Component{"svc": {Run: `printf '%s/%s' "$GLOCK_HOST_TEST" "$GLOCK_FILES_TEST" > process.env`, EnvFilenames: []string{".env", ".env.local"}, On: &config.On{Startup: []string{"env"}}}}}
+	cfg := &config.Config{Tasks: map[string]config.Task{"env": {Run: `printf '%s/%s' "$GLOCK_HOST_TEST" "$GLOCK_FILES_TEST" > hook.env`}}, Components: map[string]config.Component{"svc": {Run: `printf '%s/%s' "$GLOCK_HOST_TEST" "$GLOCK_FILES_TEST" > process.env`, EnvFilenames: []string{".env", ".env.local"}, On: &config.On{Startup: []string{"env"}}}}}
 	o := NewOrchestrator(cfg, dir)
 	defer o.Close()
 	if err := o.StartComponent("svc"); err != nil {
@@ -282,7 +282,7 @@ func TestHostEnvironmentOverridesFilesForHooksAndProcess(t *testing.T) {
 
 func TestShutdownRetainsRollbackErrorsFromCancelledStartup(t *testing.T) {
 	dir := t.TempDir()
-	cfg := &config.ConfigV2{Tasks: map[string]config.Task{
+	cfg := &config.Config{Tasks: map[string]config.Task{
 		"setup": {Run: "touch entered; sleep 60"}, "cleanup": {Run: "exit 37"},
 	}, Components: map[string]config.Component{"svc": {Run: "sleep 60", On: &config.On{Startup: []string{"setup"}, Shutdown: []string{"cleanup"}}}}}
 	o := NewOrchestratorWithOptions(cfg, dir, Options{StopTimeout: 30 * time.Millisecond})
@@ -306,7 +306,7 @@ func TestPairedApplicationRollbackAndShutdown(t *testing.T) {
 			if fail {
 				second = "exit 3"
 			}
-			cfg := &config.ConfigV2{Tasks: map[string]config.Task{"one": {Run: "echo one >> order"}, "two": {Run: second}, "undo-one": {Run: "echo undo-one >> order"}, "undo-two": {Run: "echo undo-two >> order"}}, On: &config.On{Steps: []config.HookStep{{Startup: "one", Cleanup: "undo-one"}, {Startup: "two", Cleanup: "undo-two"}}}}
+			cfg := &config.Config{Tasks: map[string]config.Task{"one": {Run: "echo one >> order"}, "two": {Run: second}, "undo-one": {Run: "echo undo-one >> order"}, "undo-two": {Run: "echo undo-two >> order"}}, On: &config.On{Steps: []config.HookStep{{Startup: "one", Cleanup: "undo-one"}, {Startup: "two", Cleanup: "undo-two"}}}}
 			o := NewOrchestrator(cfg, dir)
 			err := o.Start()
 			if (err != nil) != fail {
@@ -331,7 +331,7 @@ func TestPairedApplicationRollbackAndShutdown(t *testing.T) {
 
 func TestPairedComponentRollback(t *testing.T) {
 	dir := t.TempDir()
-	cfg := &config.ConfigV2{Tasks: map[string]config.Task{"up": {Run: "echo up >> order"}, "fail": {Run: "exit 2"}, "down": {Run: "echo down >> order"}, "never": {Run: "echo never >> order"}}, Components: map[string]config.Component{"svc": {Run: "echo bad >> order", On: &config.On{Steps: []config.HookStep{{Startup: "up", Cleanup: "down"}, {Startup: "fail", Cleanup: "never"}}}}}}
+	cfg := &config.Config{Tasks: map[string]config.Task{"up": {Run: "echo up >> order"}, "fail": {Run: "exit 2"}, "down": {Run: "echo down >> order"}, "never": {Run: "echo never >> order"}}, Components: map[string]config.Component{"svc": {Run: "echo bad >> order", On: &config.On{Steps: []config.HookStep{{Startup: "up", Cleanup: "down"}, {Startup: "fail", Cleanup: "never"}}}}}}
 	o := NewOrchestrator(cfg, dir)
 	defer o.Close()
 	if err := o.StartComponent("svc"); err == nil {
@@ -345,7 +345,7 @@ func TestPairedComponentRollback(t *testing.T) {
 
 func TestPairedStepsCancelAndCleanupOnce(t *testing.T) {
 	dir := t.TempDir()
-	cfg := &config.ConfigV2{Tasks: map[string]config.Task{
+	cfg := &config.Config{Tasks: map[string]config.Task{
 		"one": {Run: "touch first"}, "undo": {Run: "echo undo >> order"}, "slow": {Run: "trap 'exit 130' INT; touch entered; while :; do sleep 0.01; done"}, "never": {Run: "echo never >> order"},
 	}, On: &config.On{Steps: []config.HookStep{{Startup: "one", Cleanup: "undo"}, {Startup: "slow", Cleanup: "never"}}}}
 	o := NewOrchestrator(cfg, dir)

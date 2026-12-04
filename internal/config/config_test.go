@@ -9,13 +9,13 @@ import (
 	"cuelang.org/go/cue"
 )
 
-func TestParseConfigV2_ValidExample(t *testing.T) {
+func TestParseConfig_ValidExample(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", "glock.example.yml"))
 	if err != nil {
 		t.Fatalf("read example: %v", err)
 	}
 
-	cfg, err := ParseConfigV2(data)
+	cfg, err := ParseConfig(data)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -59,7 +59,7 @@ func TestParseConfigV2_ValidExample(t *testing.T) {
 	}
 }
 
-func TestParseConfigV2_SourcelessComponent(t *testing.T) {
+func TestParseConfig_SourcelessComponent(t *testing.T) {
 	const src = `
 sources:
   backend:
@@ -77,7 +77,7 @@ components:
     run: caddy reverse-proxy --from :8080 --to :3000
 `
 
-	cfg, err := ParseConfigV2([]byte(src))
+	cfg, err := ParseConfig([]byte(src))
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -94,7 +94,7 @@ components:
 	}
 }
 
-func TestParseConfigV2_MissingRequiredField(t *testing.T) {
+func TestParseConfig_MissingRequiredField(t *testing.T) {
 	const src = `
 components:
   api:
@@ -102,7 +102,7 @@ components:
     # run is missing
 `
 
-	_, err := ParseConfigV2([]byte(src))
+	_, err := ParseConfig([]byte(src))
 	if err == nil {
 		t.Fatal("expected validation error")
 	}
@@ -111,7 +111,7 @@ components:
 	}
 }
 
-func TestParseConfigV2_UnknownFieldsRejected(t *testing.T) {
+func TestParseConfig_UnknownFieldsRejected(t *testing.T) {
 	cases := map[string]string{
 		"top level": `
 unknown_top_level: true
@@ -138,7 +138,7 @@ components:
 
 	for name, src := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, err := ParseConfigV2([]byte(src))
+			_, err := ParseConfig([]byte(src))
 			if err == nil {
 				t.Fatal("expected validation error for unknown field")
 			}
@@ -176,7 +176,7 @@ tasks:
     run: docker-compose up -d
 `
 
-	cfg, err := ParseConfigV2([]byte(src))
+	cfg, err := ParseConfig([]byte(src))
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -208,7 +208,7 @@ tasks:
 	}
 }
 
-func TestParseConfigV2_EnvFilenames(t *testing.T) {
+func TestParseConfig_EnvFilenames(t *testing.T) {
 	const src = `
 components:
   api:
@@ -221,7 +221,7 @@ components:
     run: go run cmd/worker.go
 `
 
-	cfg, err := ParseConfigV2([]byte(src))
+	cfg, err := ParseConfig([]byte(src))
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -243,7 +243,7 @@ components:
 	}
 }
 
-func TestParseConfigV2_UnknownTaskReference(t *testing.T) {
+func TestParseConfig_UnknownTaskReference(t *testing.T) {
 	const src = `
 tasks:
   known:
@@ -255,7 +255,7 @@ on:
     - unknown-task
 `
 
-	_, err := ParseConfigV2([]byte(src))
+	_, err := ParseConfig([]byte(src))
 	if err == nil {
 		t.Fatal("expected validation error")
 	}
@@ -264,7 +264,7 @@ on:
 	}
 }
 
-func TestParseConfigV2_ComponentOnReferences(t *testing.T) {
+func TestParseConfig_ComponentOnReferences(t *testing.T) {
 	const src = `
 tasks:
   build:
@@ -279,7 +279,7 @@ components:
         - build
 `
 
-	cfg, err := ParseConfigV2([]byte(src))
+	cfg, err := ParseConfig([]byte(src))
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -293,7 +293,7 @@ components:
 	}
 }
 
-func TestParseConfigV2_ComponentUnknownTaskReference(t *testing.T) {
+func TestParseConfig_ComponentUnknownTaskReference(t *testing.T) {
 	const src = `
 components:
   web:
@@ -303,7 +303,7 @@ components:
         - build
 `
 
-	_, err := ParseConfigV2([]byte(src))
+	_, err := ParseConfig([]byte(src))
 	if err == nil {
 		t.Fatal("expected validation error")
 	}
@@ -312,7 +312,7 @@ components:
 	}
 }
 
-func TestParseConfigV2_UnknownSourceReference(t *testing.T) {
+func TestParseConfig_UnknownSourceReference(t *testing.T) {
 	const src = `
 sources:
   backend:
@@ -327,7 +327,7 @@ components:
     run: pnpm run dev
 `
 
-	_, err := ParseConfigV2([]byte(src))
+	_, err := ParseConfig([]byte(src))
 	if err == nil {
 		t.Fatal("expected validation error for dangling source reference")
 	}
@@ -336,7 +336,7 @@ components:
 	}
 }
 
-func TestParseConfigV2_UnknownWorkspaceComponent(t *testing.T) {
+func TestParseConfig_UnknownWorkspaceComponent(t *testing.T) {
 	const src = `
 components:
   web:
@@ -348,7 +348,7 @@ workspaces:
     - ghost
 `
 
-	_, err := ParseConfigV2([]byte(src))
+	_, err := ParseConfig([]byte(src))
 	if err == nil {
 		t.Fatal("expected validation error for phantom workspace component")
 	}
@@ -357,33 +357,33 @@ workspaces:
 	}
 }
 
-func TestParseConfigV2_EmptyRunRejected(t *testing.T) {
+func TestParseConfig_EmptyRunRejected(t *testing.T) {
 	const src = `
 components:
   web:
     run: ""
 `
 
-	_, err := ParseConfigV2([]byte(src))
+	_, err := ParseConfig([]byte(src))
 	if err == nil {
 		t.Fatal("expected validation error for empty run")
 	}
 }
 
-func TestParseConfigV2_TaskMissingRunRejected(t *testing.T) {
+func TestParseConfig_TaskMissingRunRejected(t *testing.T) {
 	const src = `
 tasks:
   build:
     description: "no run command"
 `
 
-	_, err := ParseConfigV2([]byte(src))
+	_, err := ParseConfig([]byte(src))
 	if err == nil {
 		t.Fatal("expected validation error for task without run")
 	}
 }
 
-func TestParseConfigV2_OutTraversalRejected(t *testing.T) {
+func TestParseConfig_OutTraversalRejected(t *testing.T) {
 	const src = `
 sources:
   evil:
@@ -393,7 +393,7 @@ sources:
     head: main
 `
 
-	_, err := ParseConfigV2([]byte(src))
+	_, err := ParseConfig([]byte(src))
 	if err == nil {
 		t.Fatal("expected validation error for parent-traversing out")
 	}
@@ -457,7 +457,7 @@ func TestSourcePaths(t *testing.T) {
 		{"filesystem missing", `type: filesystem`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := ParseConfigV2([]byte("sources:\n  src: {" + tc.source + "}\n"))
+			_, err := ParseConfig([]byte("sources:\n  src: {" + tc.source + "}\n"))
 			if (err == nil) != tc.valid {
 				t.Fatalf("valid=%v err=%v", tc.valid, err)
 			}
@@ -476,7 +476,7 @@ func TestSourceTypeOmissionPreservesSchemaBehavior(t *testing.T) {
 		{"null type is invalid", "{type: null, path: /opt/tools}", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg, err := ParseConfigV2([]byte("sources: {repo: " + tc.source + "}\n"))
+			cfg, err := ParseConfig([]byte("sources: {repo: " + tc.source + "}\n"))
 			if (err == nil) != tc.valid {
 				t.Fatalf("valid=%v err=%v", tc.valid, err)
 			}
@@ -526,7 +526,7 @@ func TestPairedHookValidation(t *testing.T) {
 		{"component mixed", "components:\n  c:\n    run: echo\n    on: {shutdown: [down], steps: [{startup: up}]}\n", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := ParseConfigV2([]byte("tasks:\n  up: {run: echo}\n  down: {run: echo}\n" + tc.raw))
+			_, err := ParseConfig([]byte("tasks:\n  up: {run: echo}\n  down: {run: echo}\n" + tc.raw))
 			if (err == nil) != tc.valid {
 				t.Fatalf("valid=%v err=%v", tc.valid, err)
 			}

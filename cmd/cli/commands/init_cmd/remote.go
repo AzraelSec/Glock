@@ -32,7 +32,7 @@ func setupConfig(url, targetDir string) (string, error) {
 	}
 	// Validate before creating files or attempting acquisition.
 	finalPath := path.Join(targetDir, "glock.yml")
-	cfg, err := config.ParseConfigV2(raw)
+	cfg, err := config.ParseConfig(raw)
 	if err != nil {
 		return "", err
 	}

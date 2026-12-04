@@ -1,4 +1,4 @@
-// Package engine assembles and hosts the frontend-neutral v2 runtime.
+// Package engine assembles and hosts the frontend-neutral runtime.
 package engine
 
 import (

@@ -69,7 +69,7 @@ func (r *Readiness) UnmarshalYAML(node *yaml.Node) error {
 	return nil
 }
 
-func validateStartup(cfg *ConfigV2, name string, comp Component) []string {
+func validateStartup(cfg *Config, name string, comp Component) []string {
 	var violations []string
 	for dep, edge := range comp.DependsOn {
 		target, ok := cfg.Components[dep]

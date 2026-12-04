@@ -7,7 +7,7 @@ import (
 )
 
 func TestParseStartupConfig(t *testing.T) {
-	cfg, err := ParseConfigV2([]byte(`
+	cfg, err := ParseConfig([]byte(`
 components:
   db:
     run: postgres
@@ -52,7 +52,7 @@ func TestRejectInvalidStartupConfig(t *testing.T) {
 		{"bad duration", "  api: {run: api, readiness: {exec: 'true', interval: 0s}}\n", "positive durations"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := ParseConfigV2([]byte("components:\n" + tc.body))
+			_, err := ParseConfig([]byte("components:\n" + tc.body))
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("wanted %q, got %v", tc.want, err)
 			}
