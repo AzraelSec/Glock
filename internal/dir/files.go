@@ -17,6 +17,15 @@ func FindNearestFile(currentPath string, hop int, targetFileName string) (string
 	candidate := filepath.Join(currentPath, targetFileName)
 	if _, err := os.Stat(candidate); err == nil {
 		return candidate, nil
+	} else if !os.IsNotExist(err) {
+		return "", err
+	}
+	// A dangling symlink occupies this path and should be fixed in place.
+	if _, err := os.Lstat(candidate); !os.IsNotExist(err) {
+		if err != nil {
+			return "", err
+		}
+		return "", fmt.Errorf("cannot follow config path %s", candidate)
 	}
 
 	parent := filepath.Dir(currentPath)
