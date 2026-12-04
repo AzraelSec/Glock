@@ -295,8 +295,9 @@ func (gc GitCLI) PushTag(repo Repo, tag Tag, remote Remote) error {
 	if !dir.DirExists(repo.Path) {
 		return errors.New("unable to locate repo")
 	}
+	ref := "refs/tags/" + string(tag)
 	return gc.builder().
 		SetRepo(repo).
-		Arg("push", string(remote), string(tag)).
+		Arg("push", string(remote), ref+":"+ref).
 		Run()
 }
