@@ -267,21 +267,64 @@ func MergeEnvironment(files []string) []string {
 	return out
 }
 
-// Terminate gracefully signals the process group, escalates, and reaps it.
-// The done check makes repeated calls safe after completion.
-func (op *OSProcess) Terminate(timeout time.Duration) {
+// Terminate gracefully signals the process group, escalates, and reaps the
+// leader. Output completion does not establish that the group is gone.
+func (op *OSProcess) Terminate(timeout time.Duration) error {
 	select {
 	case <-op.done:
-		return
+		return nil
 	default:
 	}
-	_ = op.SendSignal(syscall.SIGINT)
+	return op.terminateGroup(timeout)
+}
+
+func (op *OSProcess) terminateGroup(timeout time.Duration) error {
+	if err := op.signalGroup(syscall.SIGINT); err != nil {
+		return err
+	}
+
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
-	select {
-	case <-op.done:
-	case <-timer.C:
-		_ = op.SendSignal(syscall.SIGKILL)
-		<-op.done
+	exited := op.ExitChan()
+	ticker := time.NewTicker(25 * time.Millisecond)
+	defer ticker.Stop()
+	leaderExited := false
+	for {
+		if leaderExited {
+			err := syscall.Kill(-op.pid, 0)
+			if errors.Is(err, syscall.ESRCH) {
+				break
+			}
+			if err != nil && !errors.Is(err, syscall.EPERM) {
+				return err
+			}
+		}
+		select {
+		case <-exited:
+			leaderExited = true
+			exited = nil
+		case <-ticker.C:
+		case <-timer.C:
+			if err := op.signalGroup(syscall.SIGKILL); err != nil {
+				return err
+			}
+			<-op.WaitChan()
+			return nil
+		}
 	}
+	<-op.WaitChan()
+	return nil
+}
+
+// signalGroup is also used during an in-flight termination after the leader
+// exits. Like SendSignal, it cannot rule out reuse of a numeric process group ID.
+func (op *OSProcess) signalGroup(sig syscall.Signal) error {
+	if op.pid <= 0 {
+		return errors.New("process has no PID")
+	}
+	err := syscall.Kill(-op.pid, sig)
+	if errors.Is(err, syscall.ESRCH) {
+		return nil
+	}
+	return err
 }

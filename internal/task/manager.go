@@ -2,6 +2,7 @@ package task
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -108,8 +109,7 @@ func (tm *TaskManager) RunContext(parent context.Context, t *Task) (<-chan Resul
 			select {
 			case <-runner.ExitChan():
 			default:
-				runErr = ctx.Err()
-				runner.Terminate(tm.stopTimeout)
+				runErr = errors.Join(ctx.Err(), runner.Terminate(tm.stopTimeout))
 			}
 		}
 		code := runner.ExitCode()

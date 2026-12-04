@@ -171,26 +171,11 @@ func (pm *ProcessManager) Stop(name string) error {
 	proc.State = Stopping
 	pm.mu.Unlock()
 
-	// TODO: support a configurable stop signal per-component in the future.
-	// For now we always use SIGINT.
-	if err := runner.SendSignal(syscall.SIGINT); err != nil {
-		// The process may have already died before we could signal it.
-		pm.transitionAfterStop(name, runner)
-		return err
+	if err := runner.terminateGroup(pm.timeout); err != nil {
+		pm.restoreAfterStopError(name, runner)
+		return fmt.Errorf("stop %s: %w", name, err)
 	}
-
-	timer := time.NewTimer(pm.timeout)
-	defer timer.Stop()
-
-	select {
-	case <-runner.WaitChan():
-		pm.transitionAfterStop(name, runner)
-	case <-timer.C:
-		// Timeout fired — escalate to SIGKILL.
-		_ = runner.SendSignal(syscall.SIGKILL)
-		<-runner.WaitChan()
-		pm.transitionAfterStop(name, runner)
-	}
+	pm.transitionAfterStop(name, runner)
 
 	return nil
 }
@@ -211,9 +196,9 @@ func (pm *ProcessManager) Kill(name string) error {
 		// lookup must happen under the lock: the in-flight Stop deletes
 		// the entry in transitionAfterStop.
 		runner, ok := pm.runners[name]
-		pm.mu.Unlock()
+		defer pm.mu.Unlock()
 		if ok {
-			_ = runner.SendSignal(syscall.SIGKILL)
+			return runner.signalGroup(syscall.SIGKILL)
 		}
 		return nil
 	}
@@ -231,7 +216,10 @@ func (pm *ProcessManager) Kill(name string) error {
 	}
 	pm.mu.Unlock()
 
-	_ = runner.SendSignal(syscall.SIGKILL)
+	if err := runner.signalGroup(syscall.SIGKILL); err != nil {
+		pm.restoreAfterStopError(name, runner)
+		return fmt.Errorf("kill %s: %w", name, err)
+	}
 	<-runner.WaitChan()
 	pm.transitionAfterStop(name, runner)
 
@@ -352,6 +340,23 @@ func (pm *ProcessManager) recordExitLocked(name string, proc *Process, runner *O
 	delete(pm.runners, name)
 	proc.exit <- proc.State
 	close(proc.exit)
+}
+
+// A failed signal does not establish process exit. Restore the running state
+// so a later stop can retry, or record the exit if the monitor already saw it.
+func (pm *ProcessManager) restoreAfterStopError(name string, runner *OSProcess) {
+	pm.mu.Lock()
+	defer pm.mu.Unlock()
+	if pm.runners[name] != runner {
+		return
+	}
+	proc := pm.processes[name]
+	select {
+	case <-runner.ExitChan():
+		pm.recordExitLocked(name, proc, runner)
+	default:
+		proc.State = Running
+	}
 }
 
 // transitionAfterStop finalises state after a Stop or Kill call has
