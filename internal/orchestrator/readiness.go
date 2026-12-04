@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -93,15 +94,27 @@ func (o *Orchestrator) probe(ctx context.Context, name string, readiness config.
 			return err
 		}
 		select {
+		case <-probe.ExitChan():
 		case <-ctx.Done():
-			_ = probe.SendSignal(syscall.SIGKILL)
-			<-probe.WaitChan()
-			return ctx.Err()
-		case <-probe.WaitChan():
-			if code := probe.ExitCode(); code != 0 {
-				return fmt.Errorf("readiness command exited with code %d", code)
+			// A completed probe has a usable result even if its output
+			// is still draining when the deadline fires.
+			select {
+			case <-probe.ExitChan():
+			default:
+				if err := probe.SendSignal(syscall.SIGKILL); err != nil {
+					select {
+					case <-probe.ExitChan():
+					default:
+						return errors.Join(ctx.Err(), err)
+					}
+				}
+				<-probe.ExitChan()
+				return ctx.Err()
 			}
-			return nil
 		}
+		if code := probe.ExitCode(); code != 0 {
+			return fmt.Errorf("readiness command exited with code %d", code)
+		}
+		return nil
 	}
 }

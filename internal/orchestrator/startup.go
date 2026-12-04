@@ -105,12 +105,23 @@ func (o *Orchestrator) startSelection(roots []string, mode startMode, report fun
 	if err != nil {
 		return nil, err
 	}
+	// Sample reusable launches before reserving any new ones. A completed
+	// startup is reusable only while its process is still running.
+	reusable := make(map[string]*componentStart, len(names))
 	for {
 		o.lifecycleMu.Lock()
+		clear(reusable)
 		var finishing <-chan struct{}
 		for _, name := range names {
-			if current := o.starts[name]; current != nil && closed(current.startupDone) &&
-				!closed(current.done) && !o.procMgr.IsRunning(name) && !o.busy[name] {
+			current := o.starts[name]
+			if current == nil || closed(current.done) {
+				continue
+			}
+			if !closed(current.startupDone) || o.procMgr.IsRunning(name) {
+				reusable[name] = current
+				continue
+			}
+			if !o.busy[name] {
 				finishing = current.done
 				break
 			}
@@ -146,9 +157,9 @@ func (o *Orchestrator) startSelection(roots []string, mode startMode, report fun
 	}
 	var starts ComponentStarts
 	for _, name := range names {
-		current := o.starts[name]
+		current := reusable[name]
 		restart := mode == replaceRunning && name == roots[0]
-		if current != nil && !closed(current.done) && !restart {
+		if current != nil && !restart {
 			starts = append(starts, current)
 			continue
 		}
