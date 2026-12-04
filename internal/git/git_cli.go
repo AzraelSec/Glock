@@ -131,13 +131,19 @@ func (gc GitCLI) DiffersFromRemote(repo Repo) (bool, error) {
 }
 
 func (gc GitCLI) Switch(repo Repo, br BranchName, force bool) error {
+	return gc.switchBranch(repo, br, force, false)
+}
+
+func (gc GitCLI) switchBranch(repo Repo, br BranchName, force, noRecurse bool) error {
 	if !dir.DirExists(repo.Path) {
 		return errors.New("unable to locate repo")
 	}
 
 	err := gc.builder().
 		SetRepo(repo).
-		Arg("switch", string(br)).
+		Arg("switch").
+		ArgIf(noRecurse, "--no-recurse-submodules").
+		Arg(string(br)).
 		ArgIf(force, "-f").
 		Run()
 	if err != nil {
@@ -171,12 +177,12 @@ func (gc GitCLI) SwitchToConfiguredRef(repo Repo) (bool, error) {
 			return false, err
 		}
 		if !hasBranch {
-			err := gc.builder().SetRepo(repo).Arg("switch", "--detach", "--", tagRef).Run()
+			err := gc.builder().SetRepo(repo).Arg("switch", "--no-recurse-submodules", "--detach", "--", tagRef).Run()
 			return err == nil, err
 		}
 	}
 
-	return false, gc.Switch(repo, repo.Refs, false)
+	return false, gc.switchBranch(repo, repo.Refs, false, true)
 }
 
 func (gc GitCLI) hasRef(repo Repo, ref string) (bool, error) {
@@ -197,6 +203,14 @@ func (gc GitCLI) Pull(repo Repo, rebase bool) error {
 		Arg("pull").
 		ArgIf(rebase, "--rebase").
 		Run()
+}
+
+// PullForReset updates the selected checkout without updating its submodules.
+func (gc GitCLI) PullForReset(repo Repo) error {
+	if !dir.DirExists(repo.Path) {
+		return errors.New("unable to locate repo")
+	}
+	return gc.builder().SetRepo(repo).Arg("pull", "--no-recurse-submodules").Run()
 }
 
 func (gc GitCLI) PullBranch(repo Repo, branch BranchName, rebase bool) error {

@@ -54,6 +54,7 @@ func (m *mockGit) SwitchToConfiguredRef(repo git.Repo) (bool, error) {
 	return false, nil
 }
 
+func (m *mockGit) PullForReset(repo git.Repo) error { return m.Pull(repo, false) }
 func (m *mockGit) Pull(repo git.Repo, rebase bool) error {
 	m.pulls = append(m.pulls, repo)
 	m.rebase = append(m.rebase, rebase)

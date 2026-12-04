@@ -271,7 +271,8 @@ These commands operate on the Git sources defined in `glock.yml`.
   selected repository blocks reset by default. Add `--skip-dirty` to leave
   those repositories alone and continue with clean ones. Independent Git
   repositories reset in parallel. Sources with overlapping checkout paths or
-  shared Git metadata reset in source-key order.
+  shared Git metadata reset in source-key order. Reset does not recurse into
+  submodules. Configure and select a submodule as its own source to reset it.
 - `glock tag --preview` shows the planned tag, source ref, and destination.
   Combine it with `--skip-push`, `--current`, or `--pre-pull=false` to preview
   the options you intend to use.

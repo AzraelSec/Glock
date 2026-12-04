@@ -54,7 +54,7 @@ func resetRepo(g git.Git, payload resetInputPayload) (skipped bool, err error) {
 	}
 
 	payload.report(ui.LivePulling, "")
-	if err := g.Pull(repo, false); err != nil {
+	if err := g.PullForReset(repo); err != nil {
 		return false, fmt.Errorf("pull branch %q: %w", repo.Refs, err)
 	}
 	payload.report(ui.LiveReset, "")

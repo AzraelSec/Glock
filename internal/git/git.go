@@ -28,6 +28,7 @@ type Git interface {
 	Switch(repo Repo, branch BranchName, force bool) error
 	SwitchToConfiguredRef(repo Repo) (bool, error)
 	Pull(repo Repo, rebase bool) error
+	PullForReset(repo Repo) error
 	PullBranch(repo Repo, branch BranchName, rebase bool) error
 	ListBranches(repo Repo) ([]BranchName, error)
 	HasRemoteBranch(repo Repo, branch BranchName) (bool, error)
