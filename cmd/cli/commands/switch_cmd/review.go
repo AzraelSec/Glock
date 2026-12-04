@@ -21,7 +21,7 @@ type impactKind int
 const (
 	eligible impactKind = iota
 	alreadyOnBranch
-	branchUnavailable
+	branchUnverified
 	unavailable
 )
 
@@ -102,11 +102,11 @@ func (sg *switchGit) inspectRepo(repo config.LiveRepo, branch git.BranchName, fo
 	if remote {
 		return branchImpact{repo, eligible, detail + " · cached remote branch"}
 	}
-	return branchImpact{repo, branchUnavailable, "No local or cached remote branch"}
+	return branchImpact{repo, branchUnverified, "Branch not cached · check after fetch"}
 }
 
 func (r *branchReview) canSwitch() bool {
-	return slices.ContainsFunc(r.repos, func(repo branchImpact) bool { return repo.kind == eligible })
+	return slices.ContainsFunc(r.repos, func(repo branchImpact) bool { return repo.kind == eligible || repo.kind == branchUnverified })
 }
 
 func (p *branchPicker) startReview(branch string) tea.Cmd {
@@ -144,7 +144,7 @@ func (p *branchPicker) setReview(loaded impactLoaded) {
 func (p *branchPicker) renderReviewRows() {
 	r := p.review
 	var sections []string
-	for kind, label := range []string{"Eligible", "Already on branch", "Skipped", "Unavailable"} {
+	for kind, label := range []string{"Eligible", "Already on branch", "Check after fetch", "Unavailable"} {
 		var lines []string
 		for _, impact := range r.repos {
 			if impact.kind == impactKind(kind) {

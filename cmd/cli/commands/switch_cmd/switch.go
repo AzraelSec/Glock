@@ -41,7 +41,8 @@ func (sg *switchGit) switchRepo(payload switchInputPayload) error {
 }
 
 func (sg *switchGit) runSwitch(cmd *cobra.Command, in io.Reader, branch string, force bool, plan []branchImpact) error {
-	if plan == nil {
+	reviewed := plan != nil
+	if !reviewed {
 		plan = make([]branchImpact, 0, len(sg.repos))
 		for _, repo := range sg.repos {
 			plan = append(plan, branchImpact{repo: repo, kind: eligible})
@@ -51,13 +52,20 @@ func (sg *switchGit) runSwitch(cmd *cobra.Command, in io.Reader, branch string, 
 	for _, impact := range plan {
 		repo := impact.repo
 		tasks = append(tasks, ui.Task{Name: repo.Name, Run: func() ui.Result {
-			switch impact.kind {
-			case alreadyOnBranch:
-				return ui.Result{Outcome: ui.Skipped, Label: "Already on branch"}
-			case branchUnavailable:
-				return ui.Result{Outcome: ui.Skipped, Label: "Skipped", Detail: impact.detail}
-			case unavailable:
+			if impact.kind == unavailable {
 				return ui.Result{Outcome: ui.Failure, Label: "Unavailable", Detail: impact.detail}
+			}
+			if reviewed {
+				status, err := sg.Status(repo.GitConfig)
+				if err != nil {
+					return ui.Result{Outcome: ui.Failure, Label: "Unavailable", Detail: ui.ErrorDetail(err)}
+				}
+				if status.Change && !force {
+					return ui.Result{Outcome: ui.Failure, Label: "Unavailable", Detail: "working tree has local changes"}
+				}
+				if status.Branch == git.BranchName(branch) && !status.Change {
+					return ui.Result{Outcome: ui.Skipped, Label: "Already on branch"}
+				}
 			}
 			err := sg.switchRepo(switchInputPayload{gitRepo: repo.GitConfig, targetBranch: branch, force: force})
 			switch {
