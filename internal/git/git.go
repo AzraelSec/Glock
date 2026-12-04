@@ -18,6 +18,7 @@ type StatusRes struct {
 
 type Git interface {
 	Clone(ops CloneOps) error
+	VerifyCheckout(ops CloneOps) error
 	CommonDir(repo Repo) (string, error)
 	ListRemotes(repo Repo) ([]Remote, error)
 	Fetch(repo Repo) error

@@ -16,6 +16,8 @@ type mockGit struct {
 	pullErr error
 }
 
+func (m *mockGit) VerifyCheckout(ops git.CloneOps) error { return nil }
+
 func (m *mockGit) Clone(ops git.CloneOps) error {
 	return m.pullErr
 }
