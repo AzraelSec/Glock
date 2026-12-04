@@ -154,10 +154,10 @@ func (c *Client) StopWorkspace(name string) error  { return c.command(runtime.St
 func (c *Client) RunTask(name string) error        { return c.command(runtime.RunTask, name) }
 func (c *Client) Shutdown() error                  { return c.command(runtime.Shutdown, "") }
 func (c *Client) command(action runtime.Action, name string) error {
-	return c.Execute(c.ctx, runtime.Command{Action: action, Target: name})
+	return c.Execute(context.Background(), runtime.Command{Action: action, Target: name})
 }
 func (c *Client) SelectOutput(target runtime.OutputTarget, revision uint64) error {
-	return c.Execute(c.ctx, runtime.Command{Action: runtime.SelectOutput, Output: target, OutputRevision: revision})
+	return c.Execute(context.Background(), runtime.Command{Action: runtime.SelectOutput, Output: target, OutputRevision: revision})
 }
 
 func (c *Client) Workspaces() []workspace.Workspace {
