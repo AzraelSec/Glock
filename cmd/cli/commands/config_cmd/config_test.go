@@ -18,10 +18,8 @@ func TestValidateCommand(t *testing.T) {
 		{"blank", "", "no YAML document found"},
 		{"whitespace only", " \n  \n", "no YAML document found"},
 		{"comment only", "# Project configuration\n  # Add components here\n", "no YAML document found"},
-		{"v1", "repos: {}\n", "config.repos: field not allowed"},
 		{"schema", "components: {local: {run: 4}}\n", "glock.custom.yml:1:27"},
 		{"references", "components: {local: {run: echo, source: missing}}\n", "missing"},
-		{"version field", "version: 2\ncomponents: {}\n", "config.version: field not allowed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()

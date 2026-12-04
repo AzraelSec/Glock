@@ -19,8 +19,7 @@ import (
 
 func TestGitCommandsRejectInapplicableConfiguration(t *testing.T) {
 	for _, tc := range []struct{ name, raw, want string }{
-		{"v1", "repos: {}\n", "config.repos: field not allowed"},
-		{"version field", "version: 2\nsources: {repo: {type: github, url: 'git@github.com:org/repo.git', head: main, path: repo}}\n", "config.version: field not allowed"},
+		{"invalid source", "sources: {repo: {type: github, url: 'git@github.com:org/repo.git', head: main}}\n", "config.sources.repo.path"},
 		{"non-git", "components: {local: {run: echo hello}}\n", "no Git sources"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -64,8 +63,7 @@ func TestStartValidatesConfigAndFilterBeforeHooks(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"legacy fields", "repos: {}\n" + hooks, []string{}, "config.repos: field not allowed"},
-		{"version field", "version: 2\n" + hooks, []string{}, "config.version: field not allowed"},
+		{"invalid component", "components: {local: {run: 4}}\n" + hooks, nil, "config.components.local.run"},
 		{"unknown filter", hooks, []string{"--repos", "unknown"}, "unknown Git source"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

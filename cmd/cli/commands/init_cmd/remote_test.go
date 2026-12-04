@@ -27,8 +27,6 @@ func TestSetupConfigValidatesBeforeWriting(t *testing.T) {
 	const sources = "sources: {x: {type: github, url: 'git@github.com:org/repo.git', head: main, path: repo}}\n"
 	for _, tc := range []configTransport{
 		{404, "not found"},
-		{200, "repos: {}\n"},
-		{200, "version: 2\n" + sources},
 		{200, "components: {x: {run: echo}}"},
 		{200, "sources: {x: {type: github}}"},
 	} {

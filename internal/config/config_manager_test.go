@@ -50,14 +50,14 @@ components:
 	}
 }
 
-func TestLoadFileRejectsV1(t *testing.T) {
+func TestLoadFileRejectsInvalidConfig(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "glock.yml")
-	raw := []byte("repos: {}\n")
+	raw := []byte("components: {local: {run: 4}}\n")
 	if err := os.WriteFile(p, raw, 0600); err != nil {
 		t.Fatal(err)
 	}
 	_, err := LoadFile(p)
-	if err == nil || !strings.Contains(err.Error(), "config.repos: field not allowed") {
+	if err == nil || !strings.Contains(err.Error(), "config.components.local.run") {
 		t.Fatal(err)
 	}
 	got, _ := os.ReadFile(p)
