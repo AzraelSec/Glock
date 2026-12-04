@@ -51,6 +51,7 @@ func New(ctx context.Context, session runtime.Session) (*Client, error) {
 func (c *Client) Close() { c.cancel(); <-c.done }
 func (c *Client) receive() {
 	defer close(c.done)
+	defer c.cancel()
 	for {
 		select {
 		case <-c.ctx.Done():
@@ -107,7 +108,21 @@ func (c *Client) Execute(ctx context.Context, command runtime.Command) error {
 		return runtime.ErrDisconnected
 	default:
 	}
-	if err := c.session.Send(ctx, command); err != nil {
+	if c.ctx.Err() != nil {
+		return runtime.ErrDisconnected
+	}
+	admission, cancelAdmission := context.WithCancelCause(ctx)
+	stopWatching := context.AfterFunc(c.ctx, func() {
+		cancelAdmission(runtime.ErrDisconnected)
+	})
+	err := c.session.Send(admission, command)
+	stopWatching()
+	cause := context.Cause(admission)
+	cancelAdmission(nil)
+	if err != nil {
+		if errors.Is(cause, runtime.ErrDisconnected) || (c.ctx.Err() != nil && ctx.Err() == nil) {
+			return runtime.ErrDisconnected
+		}
 		return err
 	}
 	select {
@@ -172,7 +187,7 @@ func (c *Client) Components(ws string) []runtime.ComponentEntry {
 		}
 		definition := entry.Definition
 		definition.EnvFilenames = slices.Clone(definition.EnvFilenames)
-		cp := runtime.ComponentEntry{Component: definition}
+		cp := runtime.ComponentEntry{Component: definition, Startup: entry.Startup}
 		if p := entry.Process; p != nil {
 			cp.Process = &process.Process{Component: definition.Name, State: p.State, PID: p.PID}
 			if c.snapshot.Output.Target == (runtime.OutputTarget{Kind: runtime.ComponentOutput, Name: definition.Name}) {
