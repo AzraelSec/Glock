@@ -259,6 +259,7 @@ func (pm *ProcessManager) Get(name string) (*Process, bool) {
 		return nil, false
 	}
 	cp := *p
+	cp.Env = slices.Clone(p.Env)
 	return &cp, true
 }
 
@@ -286,6 +287,7 @@ func (pm *ProcessManager) All() []*Process {
 	out := make([]*Process, 0, len(pm.processes))
 	for _, p := range pm.processes {
 		cp := *p
+		cp.Env = slices.Clone(p.Env)
 		out = append(out, &cp)
 	}
 	return out

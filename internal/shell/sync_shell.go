@@ -81,7 +81,7 @@ func (ss *syncShell) Start(w io.Writer) (int, error) {
 	if err != nil {
 		if ctxErr := ss.ctx.Err(); ctxErr != nil {
 			err = ctxErr
-		} else if detail := strings.TrimSpace(stderr.String()); detail != "" {
+		} else if detail := strings.TrimSpace(stderr.buffer.String()); detail != "" {
 			err = fmt.Errorf("%w: %s", err, detail)
 		}
 	}
@@ -89,11 +89,11 @@ func (ss *syncShell) Start(w io.Writer) (int, error) {
 }
 
 // errorOutput retains the start of stderr while draining the entire stream.
-type errorOutput struct{ bytes.Buffer }
+type errorOutput struct{ buffer bytes.Buffer }
 
 func (b *errorOutput) Write(p []byte) (int, error) {
 	const limit = 4096
-	size := min(len(p), limit-b.Len())
-	_, _ = b.Buffer.Write(p[:size])
+	size := min(len(p), limit-b.buffer.Len())
+	_, _ = b.buffer.Write(p[:size])
 	return len(p), nil
 }

@@ -186,14 +186,6 @@ var _ Output = (*RingOutput)(nil)
 
 // clampRange clamps a half-open [start, end) range to [0, n].
 func clampRange(start, end, n int) (int, int) {
-	if start < 0 {
-		start = 0
-	}
-	if end > n {
-		end = n
-	}
-	if start > end {
-		start = end
-	}
-	return start, end
+	end = min(max(end, 0), n)
+	return min(max(start, 0), end), end
 }
