@@ -442,11 +442,11 @@ func (o *Orchestrator) stopSelection(names []string, single string) error {
 }
 
 func (o *Orchestrator) stopInDependencyOrder(names []string) error {
-	remaining := make(map[string]int)
+	remaining := make(map[string]int, len(names))
+	// Keep already-cleaned components in the graph so their dependencies
+	// still constrain the order of the remaining cleanup work.
 	for _, name := range names {
-		if o.needsCleanup(name) {
-			remaining[name] = 0
-		}
+		remaining[name] = 0
 	}
 	for name := range remaining {
 		for dep := range o.cfg.Components[name].DependsOn {
@@ -471,6 +471,9 @@ func (o *Orchestrator) stopInDependencyOrder(names []string) error {
 		var wg sync.WaitGroup
 		results := make([]error, len(layer))
 		for i, name := range layer {
+			if !o.needsCleanup(name) {
+				continue
+			}
 			wg.Go(func() {
 				slots <- struct{}{}
 				defer func() { <-slots }()
