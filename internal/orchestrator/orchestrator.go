@@ -314,7 +314,12 @@ func (o *Orchestrator) Stop() error {
 		o.bus.Publish(event.Event{Name: event.ApplicationStopping})
 		o.actions.Wait()
 		o.taskMgr.CancelAllAndWait()
-		o.stopInDependencyOrder(o.allComponentNames()) // cleanup path retains errors
+		if err := o.stopInDependencyOrder(o.allComponentNames()); errors.Is(err, errStopUnconfirmed) {
+			o.lifecycleMu.Lock()
+			o.stopErr = errors.Join(o.cleanupErrors...)
+			o.lifecycleMu.Unlock()
+			return
+		}
 		o.startWorkers.Wait()
 		o.lifecycleMu.Lock()
 		errs := append([]error(nil), o.cleanupErrors...)

@@ -430,6 +430,9 @@ func (o *Orchestrator) stopSelection(names []string, single string) error {
 		return fmt.Errorf("%w: %s", process.ErrNotRunning, single)
 	}
 	err := o.stopInDependencyOrder(names)
+	if errors.Is(err, errStopUnconfirmed) {
+		return err
+	}
 	for name := range selected {
 		o.lifecycleMu.Lock()
 		start := o.starts[name]
@@ -482,6 +485,9 @@ func (o *Orchestrator) stopInDependencyOrder(names []string) error {
 		}
 		wg.Wait()
 		errs = append(errs, results...)
+		if errors.Is(errors.Join(results...), errStopUnconfirmed) {
+			break
+		}
 		for _, name := range layer {
 			delete(remaining, name)
 		}

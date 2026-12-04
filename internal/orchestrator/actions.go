@@ -11,6 +11,8 @@ import (
 	"github.com/AzraelSec/glock/internal/task"
 )
 
+var errStopUnconfirmed = errors.New("component termination not confirmed")
+
 // maxConcurrentActions bounds how many component lifecycle operations
 // (fork/exec or signal-and-wait) run simultaneously during workspace
 // start/stop. Unbounded fan-out would fire a fork/exec and SIGINT storm
@@ -103,7 +105,7 @@ func (o *Orchestrator) cleanupComponent(name string) error {
 	var errs []error
 	if proc, ok := o.procMgr.Get(name); ok && proc.State == process.Running {
 		if err := o.procMgr.Stop(name); err != nil && !errors.Is(err, process.ErrNotRunning) {
-			errs = append(errs, err)
+			return fmt.Errorf("%s: %w: %w", name, errStopUnconfirmed, err)
 		}
 	}
 	cfg := o.cfg.Components[name]
