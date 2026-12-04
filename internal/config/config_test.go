@@ -406,7 +406,7 @@ func TestSourceTypesMatchCUESchema(t *testing.T) {
 	_, alts := src.Expr()
 	cueTypes := make(map[string]bool, len(alts))
 	for _, a := range alts {
-		s, err := a.LookupPath(cue.ParsePath("type")).String()
+		s, err := a.LookupPath(cue.MakePath(cue.Str("type").Required())).String()
 		if err != nil {
 			t.Fatalf("read schema source type: %v", err)
 		}
@@ -465,25 +465,16 @@ func TestSourcePaths(t *testing.T) {
 	}
 }
 
-func TestSourceTypeOmissionPreservesSchemaBehavior(t *testing.T) {
-	for _, tc := range []struct {
-		name, source string
-		valid        bool
-	}{
-		{"Git fields select one branch", "{path: repo, url: remote, head: main}", true},
-		{"absolute path selects filesystem", "{path: /opt/tools}", true},
-		{"relative path remains ambiguous", "{path: repo}", false},
-		{"null type is invalid", "{type: null, path: /opt/tools}", false},
+func TestSourceTypeIsRequired(t *testing.T) {
+	for _, raw := range []string{
+		"{path: repo, url: remote, head: main}",
+		"{path: /opt/tools}",
+		"{path: repo}",
+		"{type: null, path: /opt/tools}",
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			cfg, err := ParseConfig([]byte("sources: {repo: " + tc.source + "}\n"))
-			if (err == nil) != tc.valid {
-				t.Fatalf("valid=%v err=%v", tc.valid, err)
-			}
-			if err == nil && cfg.Sources["repo"].Type != "" {
-				t.Fatalf("omitted type changed during decoding: %q", cfg.Sources["repo"].Type)
-			}
-		})
+		if _, err := ParseConfig([]byte("sources: {repo: " + raw + "}\n")); err == nil {
+			t.Errorf("accepted source without a valid explicit type: %s", raw)
+		}
 	}
 }
 

@@ -6,7 +6,7 @@
 # Optional Go template rendered for each repository by glock tag.
 tag_pattern: 'v{{ .Now.Format "20060102.150405" }}'
 
-# Every source requires a local directory. Remote paths are relative to this
+# Every source requires a type and a local directory. Remote paths are relative to this
 # file's folder. Filesystem paths use an existing directory directly and may
 # be absolute or relative to the project root.
 sources:

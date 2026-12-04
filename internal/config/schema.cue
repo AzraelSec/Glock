@@ -21,14 +21,14 @@ package config
 #SourceGitHub: {
 	updater?: string
 	exclude_tag?: bool
-	type: "github"
-	path: #RemoteDir & !~"^(\\./)*\\.?$"
+	type!: "github"
+	path: #RemoteDir & !~"^(\\./+)*\\.?$"
 	url:  string & != "" // git URL
 	head: string & != "" // required: default branch or tag
 }
 
 #SourceHTTP: {
-	type: "http"
+	type!: "http"
 	path: #RemoteDir
 	url:  string & != ""
 
@@ -36,7 +36,7 @@ package config
 }
 
 #SourceS3: {
-	type: "s3"
+	type!: "s3"
 	path: #RemoteDir
 	url:  string & != ""
 
@@ -44,7 +44,7 @@ package config
 }
 
 #SourceFilesystem: {
-	type: "filesystem"
+	type!: "filesystem"
 	path: string & != "" // existing local directory
 
 	// no `head`: filesystem has no branch concept
