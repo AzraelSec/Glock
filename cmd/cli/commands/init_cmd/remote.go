@@ -17,6 +17,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
+const maxRemoteConfigBytes = 1 << 20
+
 func setupConfig(url, targetDir string) (string, error) {
 	resp, err := http.Get(url)
 	if err != nil {
@@ -26,9 +28,12 @@ func setupConfig(url, targetDir string) (string, error) {
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("download config: HTTP %s", resp.Status)
 	}
-	raw, err := io.ReadAll(resp.Body)
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxRemoteConfigBytes+1))
 	if err != nil {
 		return "", err
+	}
+	if len(raw) > maxRemoteConfigBytes {
+		return "", fmt.Errorf("download config: response exceeds %d bytes", maxRemoteConfigBytes)
 	}
 	// Validate before creating files or attempting acquisition.
 	finalPath := path.Join(targetDir, "glock.yml")
@@ -44,19 +49,22 @@ func setupConfig(url, targetDir string) (string, error) {
 			return "", err
 		}
 	}
-	file, err := os.OpenFile(finalPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	file, err := os.CreateTemp(targetDir, ".glock-config-*")
 	if err != nil {
 		return "", err
 	}
+	defer os.Remove(file.Name())
 	_, writeErr := file.Write(raw)
 	closeErr := file.Close()
 	if writeErr != nil {
-		_ = os.Remove(finalPath)
 		return "", writeErr
 	}
 	if closeErr != nil {
-		_ = os.Remove(finalPath)
 		return "", closeErr
+	}
+	// Link publishes the completed file and fails if the destination exists.
+	if err := os.Link(file.Name(), finalPath); err != nil {
+		return "", err
 	}
 	return finalPath, nil
 }
@@ -112,7 +120,7 @@ func remoteCommand(dm *dependency.Manager) *cobra.Command {
 			}
 
 			if len(failures) > 0 {
-				return fmt.Errorf("%w\nConfiguration retained at %s; after fixing the errors, run glock init local from its directory, or set GLOCK_CONFIG_PATH to that file", errors.Join(failures...), cm.ConfigPath)
+				return fmt.Errorf("%w\nConfiguration retained at %s; after fixing the errors, set GLOCK_CONFIG_PATH to that file and run glock init local", errors.Join(failures...), cm.ConfigPath)
 			}
 			return nil
 		},
