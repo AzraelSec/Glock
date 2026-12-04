@@ -262,6 +262,13 @@ func (p *branchPicker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (p *branchPicker) updateList(msg tea.Msg) (tea.Model, tea.Cmd) {
 	previousQuery := p.list.FilterValue()
+	// Bubbles filter commands keep a copy of the input model. Detach
+	// its rune storage so later edits cannot change a pending query.
+	if p.list.FilterState() == list.Filtering {
+		pos := p.list.FilterInput.Position()
+		p.list.FilterInput.SetValue(previousQuery)
+		p.list.FilterInput.SetCursor(pos)
+	}
 	var cmd tea.Cmd
 	p.list, cmd = p.list.Update(msg)
 	if p.list.FilterValue() != previousQuery {
