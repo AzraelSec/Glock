@@ -57,9 +57,18 @@ func (starts ComponentStarts) WaitExit() error {
 // ownership to the caller. Canceling the context interrupts only this wait and returns completed=false.
 func (starts ComponentStarts) WaitExitContext(ctx context.Context) (err error, completed bool) {
 	var errs []error
-	for _, start := range starts {
+	for i, start := range starts {
 		select {
 		case <-ctx.Done():
+			// A live launch earlier in the list must not hide a failure
+			// from a launch that already finished.
+			for _, remaining := range starts[i:] {
+				select {
+				case <-remaining.done:
+					errs = append(errs, remaining.result)
+				default:
+				}
+			}
 			return errors.Join(errs...), false
 		case <-start.done:
 			errs = append(errs, start.result)

@@ -17,6 +17,21 @@ import (
 	"github.com/AzraelSec/glock/internal/runtime"
 )
 
+func TestWaitExitContextCollectsCompletedFailuresAfterLiveLaunch(t *testing.T) {
+	failure := errors.New("component failed")
+	cleanup := errors.New("cleanup failed")
+	finished := &componentStart{done: make(chan struct{}), result: errors.Join(failure, cleanup)}
+	close(finished.done)
+	starts := ComponentStarts{{done: make(chan struct{})}, finished}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	err, completed := starts.WaitExitContext(ctx)
+	if completed || !errors.Is(err, failure) || !errors.Is(err, cleanup) {
+		t.Fatalf("got (%v, %v), want both completed errors and completed=false", err, completed)
+	}
+}
+
 func startupConfig(t *testing.T, dir, body string) *Orchestrator {
 	t.Helper()
 	cfg, err := config.ParseConfig([]byte(body))
