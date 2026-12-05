@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,9 +27,7 @@ func loadEnv(execDir string, filenames []string) []string {
 
 	envMap := make(map[string]string)
 	for _, filename := range filenames {
-		for key, value := range readEnvFile(filepath.Join(execDir, filename)) {
-			envMap[key] = value
-		}
+		maps.Copy(envMap, readEnvFile(filepath.Join(execDir, filename)))
 	}
 	envSlice := make([]string, 0, len(envMap))
 	for k, v := range envMap {
