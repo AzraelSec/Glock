@@ -49,12 +49,23 @@ func (starts ComponentStarts) WaitStartup() error {
 }
 
 func (starts ComponentStarts) WaitExit() error {
+	err, _ := starts.WaitExitContext(context.Background())
+	return err
+}
+
+// WaitExitContext waits for launch workers without transferring shutdown
+// ownership to the caller. Canceling the context interrupts only this wait and returns completed=false.
+func (starts ComponentStarts) WaitExitContext(ctx context.Context) (err error, completed bool) {
 	var errs []error
 	for _, start := range starts {
-		<-start.done
-		errs = append(errs, start.result)
+		select {
+		case <-ctx.Done():
+			return errors.Join(errs...), false
+		case <-start.done:
+			errs = append(errs, start.result)
+		}
 	}
-	return errors.Join(errs...)
+	return errors.Join(errs...), true
 }
 
 // PlanComponents includes transitive prerequisites once, before their
@@ -441,7 +452,7 @@ func (o *Orchestrator) stopSelection(names []string, single string) error {
 		return fmt.Errorf("%w: %s", process.ErrNotRunning, single)
 	}
 	err := o.stopInDependencyOrder(names)
-	if errors.Is(err, errStopUnconfirmed) {
+	if errors.Is(err, ErrStopUnconfirmed) {
 		return err
 	}
 	for name := range selected {
@@ -496,7 +507,7 @@ func (o *Orchestrator) stopInDependencyOrder(names []string) error {
 		}
 		wg.Wait()
 		errs = append(errs, results...)
-		if errors.Is(errors.Join(results...), errStopUnconfirmed) {
+		if errors.Is(errors.Join(results...), ErrStopUnconfirmed) {
 			break
 		}
 		for _, name := range layer {

@@ -26,6 +26,7 @@ type Session struct {
 	stats          *outputStats
 	stream         chan process.OutputLine
 	streamCancel   context.CancelFunc
+	closeStream    func()
 	orch           *orchestrator.Orchestrator
 	ctx            context.Context
 	cancel         context.CancelFunc
@@ -44,11 +45,11 @@ type Session struct {
 
 // NewSession attaches a frontend to an initialized engine.
 func NewSession(orch *orchestrator.Orchestrator) *Session {
-	return newSession(orch, nil, nil, nil)
+	return newSession(orch, nil, nil, nil, nil)
 }
-func newSession(orch *orchestrator.Orchestrator, stats *outputStats, stream chan process.OutputLine, streamCancel context.CancelFunc) *Session {
+func newSession(orch *orchestrator.Orchestrator, stats *outputStats, stream chan process.OutputLine, streamCancel context.CancelFunc, closeStream func()) *Session {
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Session{orch: orch, ctx: ctx, cancel: cancel, stats: stats, stream: stream, streamCancel: streamCancel,
+	s := &Session{orch: orch, ctx: ctx, cancel: cancel, stats: stats, stream: stream, streamCancel: streamCancel, closeStream: closeStream,
 		commands: make(chan runtime.Command, 64), shutdown: make(chan runtime.Command, 1),
 		results: make(chan runtime.CommandResult, 64), snapshots: make(chan *runtime.Snapshot, 1),
 		events: make(chan runtime.Notification),
@@ -101,8 +102,8 @@ func (s *Session) Close() error {
 		}
 		s.closeErr = s.orch.Close()
 		s.wg.Wait()
-		if s.stream != nil {
-			close(s.stream)
+		if s.closeStream != nil {
+			s.closeStream()
 		}
 	})
 	return s.closeErr
@@ -314,14 +315,21 @@ func cloneEvent(e event.Event) event.Event {
 // queue and records dropped fragments instead of blocking producers.
 func OpenProject(project *config.Project) *Session {
 	ctx, cancel := context.WithCancel(context.Background())
-	orch, stats, lines := streamingProject(ctx, project)
-	return newSession(orch, stats, lines, cancel)
+	orch, stats, lines, closeLines := streamingProject(ctx, project)
+	return newSession(orch, stats, lines, cancel, closeLines)
 }
 
-func streamingProject(ctx context.Context, project *config.Project) (*orchestrator.Orchestrator, *outputStats, chan process.OutputLine) {
+func streamingProject(ctx context.Context, project *config.Project) (*orchestrator.Orchestrator, *outputStats, chan process.OutputLine, func()) {
 	lines := make(chan process.OutputLine, 4096)
 	stats := &outputStats{}
+	var mu sync.Mutex
+	closed := false
 	sink := func(line process.OutputLine) {
+		mu.Lock()
+		defer mu.Unlock()
+		if closed {
+			return
+		}
 		if line.Truncated {
 			stats.truncated.Add(1)
 		}
@@ -338,7 +346,12 @@ func streamingProject(ctx context.Context, project *config.Project) (*orchestrat
 		}
 	}
 	orch := orchestrator.NewOrchestratorWithOptions(project.Config, project.Root, orchestrator.Options{Output: sink})
-	return orch, stats, lines
+	return orch, stats, lines, func() {
+		mu.Lock()
+		defer mu.Unlock()
+		closed = true
+		close(lines)
+	}
 }
 func (s *Session) Output() <-chan process.OutputLine { return s.stream }
 func (s *Session) OutputLoss() runtime.OutputLoss {
