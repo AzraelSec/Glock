@@ -2,6 +2,8 @@ package engine
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -52,9 +54,11 @@ func TestSlowOutputConsumerReportsDroppedChunks(t *testing.T) {
 }
 
 func TestInheritedPipeReportsTruncation(t *testing.T) {
-	cfg := &config.Config{Tasks: map[string]config.Task{"linger": {Run: "sleep 4 & echo done"}}, On: &config.On{Startup: []string{"linger"}}}
-	s := OpenProject(&config.Project{Config: cfg, Root: t.TempDir()})
+	cfg := &config.Config{Tasks: map[string]config.Task{"linger": {Run: "(while [ -d \"$PWD\" ] && [ ! -f release ]; do sleep .01; done) & echo done"}}, On: &config.On{Startup: []string{"linger"}}}
+	root := t.TempDir()
+	s := OpenProject(&config.Project{Config: cfg, Root: root})
 	defer s.Close()
+	defer func() { _ = os.WriteFile(filepath.Join(root, "release"), nil, 0600) }()
 	nextNotification(t, s)
 	if err := s.Send(context.Background(), runtime.Command{ID: 1, Action: runtime.Initialize}); err != nil {
 		t.Fatal(err)

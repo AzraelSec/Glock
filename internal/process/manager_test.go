@@ -206,11 +206,11 @@ func TestManager_Restart(t *testing.T) {
 
 	if err := pm.Start(StartRequest{
 		Component: "a",
-		Command:   "echo first",
+		Command:   "exec sleep 60",
 	}); err != nil {
 		t.Fatalf("start failed: %v", err)
 	}
-	time.Sleep(50 * time.Millisecond)
+	t.Cleanup(func() { _ = pm.Kill("a") })
 
 	if err := pm.Restart("a"); err != nil {
 		t.Fatalf("restart failed: %v", err)

@@ -122,42 +122,34 @@ func TestBus_DropWhenSubscriberBufferFull(t *testing.T) {
 	sub := &subscription{
 		bus:    b.(*bus),
 		id:     b.(*bus).nextID,
-		filter: func(e Event) bool { return true },
+		filter: func(e Event) bool { return e.Name != "dispatch-marker" },
 		ch:     make(chan Event, 2),
 	}
 	b.(*bus).nextID++
 	b.(*bus).subs[sub.id] = sub
 	b.(*bus).mu.Unlock()
 
-	// Publish three events — only the first two fit in the 2-slot buffer.
+	// The separate observer gets the marker only after the dispatcher
+	// has attempted to deliver all three events to the full buffer.
+	observer := b.Subscribe(func(e Event) bool { return e.Name == "dispatch-marker" })
 	b.Publish(Event{Name: ComponentStarted})
 	b.Publish(Event{Name: ComponentStopping})
 	b.Publish(Event{Name: ComponentStopped})
-
-	// Give the dispatcher time to deliver.
-	time.Sleep(50 * time.Millisecond)
-
-	// We should receive exactly the first two events.
+	b.Publish(Event{Name: "dispatch-marker"})
+	select {
+	case <-observer.Events():
+	case <-time.After(2 * time.Second):
+		t.Fatal("dispatcher did not reach marker")
+	}
+	b.Close()
 	for _, want := range []string{ComponentStarted, ComponentStopping} {
-		select {
-		case e := <-sub.Events():
-			if e.Name != want {
-				t.Fatalf("expected %s, got %s", want, e.Name)
-			}
-		case <-time.After(2 * time.Second):
-			t.Fatalf("timed out waiting for %s", want)
+		if e, ok := <-sub.Events(); !ok || e.Name != want {
+			t.Fatalf("expected %s, got %v (open=%v)", want, e, ok)
 		}
 	}
-
-	// There should be no more events — the third was dropped.
-	select {
-	case <-sub.Events():
-		t.Fatal("expected dropped event, got one")
-	case <-time.After(100 * time.Millisecond):
-		// expected — third event was dropped
+	if e, ok := <-sub.Events(); ok {
+		t.Fatalf("expected later events to be dropped, got %v", e)
 	}
-
-	sub.Cancel()
 }
 
 func TestBus_TimestampStamping(t *testing.T) {

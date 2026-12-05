@@ -33,7 +33,7 @@ func TestStartupSharesPrerequisiteAndFallsBackToLaunch(t *testing.T) {
 	o := startupConfig(t, dir, `
 tasks:
   start-db: {run: 'echo db >> started'}
-  before-app: {run: 'test -f db-available; touch app-hook'}
+  before-app: {run: 'test -f db-available && touch app-hook'}
 components:
   db:
     run: sleep 60

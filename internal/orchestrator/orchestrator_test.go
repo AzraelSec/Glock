@@ -190,6 +190,18 @@ func TestComponents_Unassigned(t *testing.T) {
 	}
 }
 
+func waitForRecordedEvent(t *testing.T, o *Orchestrator, name string) {
+	t.Helper()
+	waitLifecycle(t, func() bool {
+		for _, e := range o.RecentEvents(0) {
+			if e.Name == name {
+				return true
+			}
+		}
+		return false
+	})
+}
+
 func TestRecentEvents(t *testing.T) {
 	cfg := testConfig()
 	o := NewOrchestrator(cfg, "/tmp/glock")
@@ -200,8 +212,7 @@ func TestRecentEvents(t *testing.T) {
 	o.bus.Publish(event.Event{Name: event.ComponentStarted, Component: "api"})
 	o.bus.Publish(event.Event{Name: event.TaskFinished, Component: "x"})
 
-	// Give the collector a moment to receive them.
-	time.Sleep(50 * time.Millisecond)
+	waitLifecycle(t, func() bool { return len(o.RecentEvents(0)) == 3 })
 
 	all := o.RecentEvents(0)
 	if len(all) != 3 {
@@ -220,6 +231,7 @@ func TestRecentEvents(t *testing.T) {
 }
 
 func TestStartComponent_ResolvesEnv(t *testing.T) {
+	unsetFixtureEnv(t, "FOO", "BAZ")
 	tmp := t.TempDir()
 
 	// Write a .env file.
@@ -328,8 +340,10 @@ func TestRunTask(t *testing.T) {
 		t.Fatalf("run task: %v", err)
 	}
 
-	// Wait for the quick command.
-	time.Sleep(200 * time.Millisecond)
+	waitLifecycle(t, func() bool {
+		tsk, ok := o.taskMgr.Get("hello-task")
+		return ok && tsk.State == task.Finished
+	})
 
 	tsk, ok := o.taskMgr.Get("hello-task")
 	if !ok {
@@ -356,7 +370,10 @@ func TestRunTask_UsesExecDir(t *testing.T) {
 		t.Fatalf("run task: %v", err)
 	}
 
-	time.Sleep(200 * time.Millisecond)
+	waitLifecycle(t, func() bool {
+		tsk, ok := o.taskMgr.Get("pwd")
+		return ok && tsk.State == task.Finished
+	})
 
 	tsk, ok := o.taskMgr.Get("pwd")
 	if !ok {
@@ -392,7 +409,7 @@ func TestStart_StartupTasks(t *testing.T) {
 		t.Fatalf("start: %v", err)
 	}
 
-	time.Sleep(200 * time.Millisecond)
+	waitForRecordedEvent(t, o, event.ApplicationStarted)
 
 	tsk, ok := o.taskMgr.Get("startup")
 	if !ok {
@@ -441,8 +458,7 @@ func TestStop_StopsProcesses(t *testing.T) {
 		t.Fatalf("stop: %v", err)
 	}
 
-	// Give the event collector time to receive the events.
-	time.Sleep(50 * time.Millisecond)
+	waitForRecordedEvent(t, o, event.ApplicationStopped)
 
 	proc, ok := o.procMgr.Get("svc")
 	if !ok {
@@ -472,6 +488,7 @@ func TestStop_StopsProcesses(t *testing.T) {
 }
 
 func TestLoadEnv(t *testing.T) {
+	unsetFixtureEnv(t, "KEY", "LOCAL")
 	tmp := t.TempDir()
 
 	if err := os.WriteFile(filepath.Join(tmp, ".env"), []byte("KEY=value\n"), 0o644); err != nil {
@@ -505,6 +522,7 @@ func TestLoadEnv(t *testing.T) {
 }
 
 func TestLoadEnv_LaterFileWins(t *testing.T) {
+	unsetFixtureEnv(t, "VAR", "BASE")
 	tmp := t.TempDir()
 
 	// Base file defines VAR=from_base and BASE=only_here
@@ -735,8 +753,7 @@ func TestStartWorkspace_StartsAll(t *testing.T) {
 		}
 	}
 
-	// Give the event collector time to receive the events.
-	time.Sleep(50 * time.Millisecond)
+	waitForRecordedEvent(t, o, event.WorkspaceStarted)
 
 	// Verify workspace events were emitted.
 	events := o.RecentEvents(10)
@@ -758,6 +775,7 @@ func TestStartWorkspace_StartsAll(t *testing.T) {
 }
 
 func TestStartComponent_StartupTaskInheritsEnv(t *testing.T) {
+	unsetFixtureEnv(t, "FROM_ENV")
 	tmp := t.TempDir()
 
 	if err := os.WriteFile(filepath.Join(tmp, ".env"), []byte("FROM_ENV=loaded\n"), 0o644); err != nil {
@@ -911,8 +929,7 @@ func TestStopWorkspace_StopsAll(t *testing.T) {
 		}
 	}
 
-	// Give the event collector time to receive the events.
-	time.Sleep(50 * time.Millisecond)
+	waitForRecordedEvent(t, o, event.WorkspaceStopped)
 
 	// Verify workspace events were emitted.
 	events := o.RecentEvents(10)

@@ -17,6 +17,16 @@ import (
 	"github.com/AzraelSec/glock/internal/task"
 )
 
+func unsetFixtureEnv(t *testing.T, keys ...string) {
+	t.Helper()
+	for _, key := range keys {
+		t.Setenv(key, "")
+		if err := os.Unsetenv(key); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func waitLifecycle(t *testing.T, condition func() bool) {
 	t.Helper()
 	ticker := time.NewTicker(5 * time.Millisecond)
@@ -108,6 +118,7 @@ func TestApplicationInitializationOrderingAndRollback(t *testing.T) {
 }
 
 func TestRestartReloadsEnvironmentAndUsesHooks(t *testing.T) {
+	unsetFixtureEnv(t, "GLOCK_RESTART_TEST")
 	dir := t.TempDir()
 	writeEnv := func(value string) {
 		t.Helper()
@@ -144,11 +155,14 @@ func TestCleanupAfterExitContinuesFailuresAndRunsOnce(t *testing.T) {
 	}, Components: map[string]config.Component{"svc": {Run: "exit 2", On: &config.On{Shutdown: []string{"fail", "cleanup"}}}}}
 	o := NewOrchestrator(cfg, dir)
 	defer o.Close()
-	if err := o.StartComponent("svc"); err != nil {
+	starts, err := o.StartComponents([]string{"svc"}, nil)
+	if err != nil {
 		t.Fatal(err)
 	}
-	waitLifecycle(t, func() bool { p, ok := o.procMgr.Get("svc"); return ok && p.State == process.Failed })
-	if err := o.StopComponent("svc"); err == nil || !strings.Contains(err.Error(), "31") {
+	if err := starts.WaitStartup(); err != nil {
+		t.Fatal(err)
+	}
+	if err := starts.WaitExit(); err == nil || !strings.Contains(err.Error(), "31") {
 		t.Fatalf("cleanup error missing: %v", err)
 	}
 	if got := readMarker(t, dir, "sequence"); got != "cleaned" {
@@ -259,6 +273,7 @@ func TestConcurrentShutdownSharesErrorsAndCompletesAllHooks(t *testing.T) {
 }
 
 func TestHostEnvironmentOverridesFilesForHooksAndProcess(t *testing.T) {
+	unsetFixtureEnv(t, "GLOCK_FILES_TEST")
 	t.Setenv("GLOCK_HOST_TEST", "host")
 	dir := t.TempDir()
 	for name, value := range map[string]string{".env": "first", ".env.local": "last"} {
