@@ -226,7 +226,11 @@ func TestHookDeadlineTerminatesBeforeRollback(t *testing.T) {
 	}, Components: map[string]config.Component{"svc": {Run: "sleep 60", On: &config.On{Startup: []string{"hang"}, Shutdown: []string{"cleanup"}}}}}
 	o := NewOrchestrator(cfg, dir)
 	defer o.Close()
-	o.hookTimeout = 50 * time.Millisecond
+	// Expire startup through its parent context. Rollback uses its own
+	// context and keeps the normal hook timeout.
+	startupCtx, cancel := context.WithTimeout(o.workCtx, time.Second)
+	defer cancel()
+	o.workCtx = startupCtx
 	if err := o.StartComponent("svc"); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("deadline missing: %v", err)
 	}
