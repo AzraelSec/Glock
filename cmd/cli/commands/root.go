@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/AzraelSec/glock/cmd/cli/commands/config_cmd"
 	"github.com/AzraelSec/glock/cmd/cli/commands/init_cmd"
 	"github.com/AzraelSec/glock/cmd/cli/commands/status"
 	switchcmd "github.com/AzraelSec/glock/cmd/cli/commands/switch_cmd"
@@ -20,6 +21,7 @@ const (
 	MAX_CONFIG_FILE_DEPTH = 20
 )
 
+// Version is set by the linker for Make and GoReleaser builds.
 var Version = "dev"
 
 var rootCmd = &cobra.Command{
@@ -34,14 +36,15 @@ type RedWriter struct {
 }
 
 func (w RedWriter) Write(p []byte) (n int, err error) {
-	return color.New(color.FgHiRed).Print(string(p))
+	return color.New(color.FgHiRed).Fprint(w.output, string(p))
 }
 
 func ExecuteRoot() {
-	dm := dependency.NewManager(CONFIG_PATH_ENV, CONFIG_FILE_NAME, MAX_CONFIG_FILE_DEPTH)
+	dm := dependency.NewManager()
 
 	rootCmd.SetErr(RedWriter{os.Stderr})
 	rootCmd.AddCommand(
+		config_cmd.NewCommand(dm),
 		startFactory(dm),
 		init_cmd.New(dm).Command(),
 		status.NewStatus(dm).Command(),
@@ -50,5 +53,7 @@ func ExecuteRoot() {
 		resetFactory(dm),
 		tag.New(dm).Command(),
 	)
-	rootCmd.Execute()
+	if err := rootCmd.Execute(); err != nil {
+		os.Exit(1)
+	}
 }
