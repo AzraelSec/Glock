@@ -16,10 +16,27 @@ import (
 	"github.com/AzraelSec/glock/internal/git"
 )
 
+// fixtureGit keeps Git configuration (including URL rewrites) while
+// preventing inherited repository paths from redirecting fixture commands.
+func fixtureGit(args ...string) *exec.Cmd {
+	cmd := exec.Command("git", args...)
+	for _, entry := range os.Environ() {
+		key, _, _ := strings.Cut(entry, "=")
+		switch key {
+		case "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
+			"GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_PREFIX",
+			"GIT_QUARANTINE_PATH", "GIT_SHALLOW_FILE", "GIT_GRAFT_FILE":
+			continue
+		}
+		cmd.Env = append(cmd.Env, entry)
+	}
+	return cmd
+}
+
 func runGit(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	argv := append([]string{"-C", dir, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", "-c", "user.name=Test", "-c", "user.email=test@example.com"}, args...)
-	out, err := exec.Command("git", argv...).CombinedOutput()
+	out, err := fixtureGit(argv...).CombinedOutput()
 	if err != nil {
 		t.Fatalf("git %v: %v: %s", args, err, out)
 	}
@@ -107,14 +124,14 @@ func TestRemoteFailureResumesWithLocalInit(t *testing.T) {
 	}
 	seed := filepath.Join(root, "seed")
 	setupCheckout(t, seed, true, "")
-	branchBytes, err := exec.Command("git", "-C", seed, "branch", "--show-current").Output()
+	branchBytes, err := fixtureGit("-C", seed, "branch", "--show-current").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
 	branch := strings.TrimSpace(string(branchBytes))
 	makeRemote := func(name string) {
 		t.Helper()
-		cmd := exec.Command("git", "clone", "--bare", seed, filepath.Join(remotes, name+".git"))
+		cmd := fixtureGit("clone", "--bare", seed, filepath.Join(remotes, name+".git"))
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("make remote: %v: %s", err, out)
 		}
@@ -173,7 +190,7 @@ func TestInitLocalReportsUnpopulatedCheckoutAndResumesAfterRepair(t *testing.T) 
 		t.Fatal(err)
 	}
 	repo := filepath.Join(project, "repo")
-	clone := exec.Command("git", "clone", "--no-checkout", seed, repo)
+	clone := fixtureGit("clone", "--no-checkout", seed, repo)
 	if out, err := clone.CombinedOutput(); err != nil {
 		t.Fatalf("clone: %v %s", err, out)
 	}
@@ -220,7 +237,7 @@ func TestInitLocalReportsUnpopulatedCheckoutAndResumesAfterRepair(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	statusBefore, err := exec.Command("git", "-C", repo, "status", "--porcelain").Output()
+	statusBefore, err := fixtureGit("-C", repo, "status", "--porcelain").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +248,7 @@ func TestInitLocalReportsUnpopulatedCheckoutAndResumesAfterRepair(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	statusAfter, err := exec.Command("git", "-C", repo, "status", "--porcelain").Output()
+	statusAfter, err := fixtureGit("-C", repo, "status", "--porcelain").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
