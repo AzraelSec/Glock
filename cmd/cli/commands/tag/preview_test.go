@@ -17,7 +17,7 @@ func TestPreviewTagChecksPlanWithoutCreatingTag(t *testing.T) {
 	path := t.TempDir()
 	run := func(args ...string) string {
 		t.Helper()
-		out, err := exec.Command("git", append([]string{"-C", path}, args...)...).CombinedOutput()
+		out, err := exec.Command("git", append([]string{"-C", path, "-c", "commit.gpgSign=false", "-c", "tag.gpgSign=false"}, args...)...).CombinedOutput()
 		if err != nil {
 			t.Fatalf("git %v: %v: %s", args, err, out)
 		}

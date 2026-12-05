@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -196,7 +197,11 @@ func TestResetRunsIndependentGitDirectoriesConcurrently(t *testing.T) {
 	firstFinished, secondFinished := make(chan struct{}), make(chan struct{})
 	thirdFinished := make(chan struct{})
 
+	var invocations sync.Map
 	results := resetRepositories(g, targets, func(int, ui.LivePhase, string) {}, func(repo git.Repo, _ func(ui.LivePhase, string)) (bool, error) {
+		if _, seen := invocations.LoadOrStore(repo.Refs, true); seen {
+			return false, errors.New("reset callback ran twice")
+		}
 		switch repo.Refs {
 		case "first":
 			close(firstStarted)
@@ -236,6 +241,11 @@ func TestResetRunsIndependentGitDirectoriesConcurrently(t *testing.T) {
 		}
 		return false, nil
 	})
+	for _, target := range targets {
+		if _, ok := invocations.Load(target.GitConfig.Refs); !ok {
+			t.Errorf("%s: reset callback did not run", target.Name)
+		}
+	}
 	for i, result := range results {
 		if result.err != nil {
 			t.Errorf("%s: %v", targets[i].Name, result.err)

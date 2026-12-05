@@ -15,8 +15,9 @@ func TestBranchPickerAppliesLatestFilterBeforeSwitching(t *testing.T) {
 	p.Update(branchesLoaded{names: []string{"main", "preview"}})
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")})
 
-	_, oldQuery := p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("p")})
-	_, newQuery := p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("review")})
+	_, oldQuery := p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("main")})
+	p.Update(tea.KeyMsg{Type: tea.KeyCtrlU})
+	_, newQuery := p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("preview")})
 	p.Update(filterResult(t, newQuery))
 	p.Update(filterResult(t, oldQuery))
 
@@ -88,8 +89,8 @@ func TestBranchPickerCanReturnFromReviewAndIgnoresStaleImpact(t *testing.T) {
 		t.Fatal("escape should return to the branch list")
 	}
 	p.Update(enter)
-	p.Update(impactLoaded{first, []branchImpact{{kind: eligible}}})
 	p.Update(impactLoaded{p.review.revision, []branchImpact{{kind: alreadyOnBranch}}})
+	p.Update(impactLoaded{first, []branchImpact{{kind: eligible}}})
 	p.Update(enter)
 	if p.target != "" || p.review.canSwitch() {
 		t.Fatal("review without eligible repositories must not confirm")

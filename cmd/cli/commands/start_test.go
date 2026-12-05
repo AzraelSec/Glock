@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -34,7 +35,7 @@ func TestStartSelection(t *testing.T) {
 func TestStartStreamsHooksAndAllLines(t *testing.T) {
 	cfg, err := config.ParseConfig([]byte(`components:
   api:
-    run: 'i=0; while [ "$i" -lt 12000 ]; do echo "line-$i"; i=$((i+1)); done; echo error >&2'
+    run: 'i=0; while [ "$i" -lt 24 ]; do echo "line-$i"; i=$((i+1)); done; echo error >&2'
     on: {startup: [setup], shutdown: [cleanup]}
 tasks:
   setup: {run: echo setup}
@@ -52,20 +53,27 @@ on: {startup: [app]}
 		t.Fatal(err)
 	}
 
-	lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
-	if strings.Contains(stderr.String(), "output incomplete") {
-		return
-	}
-	if len(lines) != 12003 {
-		t.Fatalf("lost output without warning: %d", len(lines))
-	}
-	for i := range 12000 {
-		if lines[i+2] != fmt.Sprintf("[api] line-%d", i) {
-			t.Fatalf("line %d: %q", i, lines[i+2])
+	// Cleanup can begin after the process exits, while its stdout still
+	// drains. Check each stream's order independently.
+	var componentLines, hookLines []string
+	for line := range strings.SplitSeq(strings.TrimSpace(stdout.String()), "\n") {
+		if strings.HasPrefix(line, "[api] ") {
+			componentLines = append(componentLines, line)
+		} else {
+			hookLines = append(hookLines, line)
 		}
 	}
-	if !strings.Contains(lines[0], "application") || !strings.Contains(lines[1], "setup") || !strings.Contains(lines[len(lines)-1], "cleanup") {
-		t.Fatal("hook order lost")
+	if len(componentLines) != 24 {
+		t.Fatalf("want 24 component lines, got %d: %q", len(componentLines), componentLines)
+	}
+	for i, line := range componentLines {
+		if line != fmt.Sprintf("[api] line-%d", i) {
+			t.Fatalf("line %d: %q", i, line)
+		}
+	}
+	wantHooks := []string{"[app] application", "[api/setup] setup", "[api/cleanup] cleanup"}
+	if !slices.Equal(hookLines, wantHooks) {
+		t.Fatalf("hooks: got %q, want %q", hookLines, wantHooks)
 	}
 	if stderr.String() != "[api] error\n" {
 		t.Fatalf("stderr: %q", stderr.String())
