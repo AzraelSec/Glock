@@ -62,6 +62,57 @@ func TestCommandsSelectBeforePreflight(t *testing.T) {
 	}
 }
 
+func TestSwitchFiltersBeforeDirtyCheck(t *testing.T) {
+	root := t.TempDir()
+	dirty := resetCheckout(t, root, "dirty")
+	clean := resetCheckout(t, root, "clean")
+	for _, repo := range []string{dirty, clean} {
+		runResetGit(t, repo, "switch", "-qc", "feature")
+		runResetGit(t, repo, "remote", "add", "origin", repo)
+	}
+	if err := os.WriteFile(filepath.Join(dirty, "local.txt"), []byte("work"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	setResetConfig(t, root, `  dirty: {type: github, url: 'https://example.com/org/dirty.git', head: main, path: dirty}
+  clean: {type: github, url: 'https://example.com/org/clean.git', head: main, path: clean}
+`)
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{}, "not clean"},
+		{[]string{"--force", "--skip-dirty"}, "none of the others"},
+		{[]string{"--exclude", "dirty"}, ""},
+		{[]string{"--skip-dirty"}, ""},
+	} {
+		cmd := switchcmd.New(dependency.NewManager()).Command()
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetErr(io.Discard)
+		cmd.SetArgs(append([]string{"main"}, tc.args...))
+		err := cmd.Execute()
+		if tc.want != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("%v: want %q, got %v", tc.args, tc.want, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := runResetGit(t, clean, "branch", "--show-current"); got != "main" {
+			t.Errorf("%v: clean source remains on %s", tc.args, got)
+		}
+		if got := runResetGit(t, dirty, "branch", "--show-current"); got != "feature" {
+			t.Errorf("%v: dirty source switched to %s", tc.args, got)
+		}
+		if len(tc.args) == 1 && !strings.Contains(out.String(), "Skipped") {
+			t.Errorf("missing skipped status: %s", &out)
+		}
+		runResetGit(t, clean, "switch", "feature")
+	}
+}
+
 func TestTagPreviewAndExecutionShareSourceSelection(t *testing.T) {
 	root := t.TempDir()
 	api := resetCheckout(t, root, "api")

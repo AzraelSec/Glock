@@ -23,6 +23,7 @@ const (
 	alreadyOnBranch
 	branchUnverified
 	unavailable
+	dirtySkipped
 )
 
 type branchImpact struct {
@@ -72,6 +73,9 @@ func (sg *switchGit) inspectRepo(repo config.LiveRepo, branch git.BranchName, fo
 	status, err := sg.Status(repo.GitConfig)
 	if err != nil {
 		return failure(err)
+	}
+	if status.Change && sg.skipDirty {
+		return branchImpact{repo, dirtySkipped, "working tree has local changes"}
 	}
 	if status.Change && !force {
 		return failure(errors.New("working tree has local changes"))
@@ -144,7 +148,7 @@ func (p *branchPicker) setReview(loaded impactLoaded) {
 func (p *branchPicker) renderReviewRows() {
 	r := p.review
 	var sections []string
-	for kind, label := range []string{"Eligible", "Already on branch", "Check after fetch", "Unavailable"} {
+	for kind, label := range []string{"Eligible", "Already on branch", "Check after fetch", "Unavailable", "Skipped"} {
 		var lines []string
 		for _, impact := range r.repos {
 			if impact.kind == impactKind(kind) {

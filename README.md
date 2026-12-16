@@ -227,7 +227,7 @@ sources when `--sources` is omitted, then applies exclusions.
 
 ```sh
 glock status --sources backend,frontend
-glock switch main --exclude frontend
+glock switch main --exclude frontend --skip-dirty
 glock update --sources backend --sources tools
 ```
 
@@ -274,7 +274,9 @@ These commands operate on the Git sources defined in `glock.yml`.
 - `glock status` groups repositories by working-tree and upstream status.
 - `glock switch` opens a searchable branch picker and lets you review which
   repositories are eligible before switching. `glock switch <branch>` switches
-  directly.
+  directly. Use `--skip-dirty` to skip checkouts with local changes, or
+  `--force` when you intend to allow switching dirty checkouts. These options
+  are mutually exclusive.
 - `glock reset` returns repositories to their configured refs. If a branch and
   tag share a name, the local branch takes precedence. A tag checkout uses
   detached HEAD and skips pulling. In an interactive terminal, a live table

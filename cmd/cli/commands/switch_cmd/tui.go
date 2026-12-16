@@ -37,7 +37,7 @@ func (sg *switchGit) runPicker(cmd *cobra.Command, force bool) error {
 	if picker.target == "" {
 		return nil
 	}
-	if !force && !routine.AllClean(sg.repos, sg.Git) {
+	if !force && !sg.skipDirty && !routine.AllClean(sg.repos, sg.Git) {
 		return errors.New("repositories changed during review; commit or stash local changes before switching")
 	}
 	return sg.runSwitch(cmd, in, picker.target, force, picker.review.repos)
@@ -53,6 +53,12 @@ func (sg *switchGit) collectBranches() branchesLoaded {
 	results := runner.Run(func(repo config.LiveRepo) ([]git.BranchName, error) {
 		if !dir.DirExists(repo.GitConfig.Path) {
 			return nil, config.ErrRepoNotFound
+		}
+		if sg.skipDirty {
+			dirty, err := sg.HasChanges(repo.GitConfig)
+			if err != nil || dirty {
+				return nil, err
+			}
 		}
 		return sg.ListBranches(repo.GitConfig)
 	}, sg.repos)

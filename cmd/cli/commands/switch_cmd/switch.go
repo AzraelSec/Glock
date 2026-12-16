@@ -16,7 +16,8 @@ import (
 )
 
 type switchGit struct {
-	repos []config.LiveRepo
+	repos     []config.LiveRepo
+	skipDirty bool
 	git.Git
 }
 
@@ -57,16 +58,31 @@ func (sg *switchGit) runSwitch(cmd *cobra.Command, in io.Reader, branch string, 
 			if impact.kind == unavailable {
 				return ui.Result{Outcome: ui.Failure, Label: "Unavailable", Detail: impact.detail}
 			}
+			if impact.kind == dirtySkipped {
+				return ui.Result{Outcome: ui.Skipped, Label: "Skipped", Detail: impact.detail}
+			}
 			if reviewed {
 				status, err := sg.Status(repo.GitConfig)
 				if err != nil {
 					return ui.Result{Outcome: ui.Failure, Label: "Unavailable", Detail: ui.ErrorDetail(err)}
+				}
+				if status.Change && sg.skipDirty {
+					return ui.Result{Outcome: ui.Skipped, Label: "Skipped", Detail: "working tree has local changes"}
 				}
 				if status.Change && !force {
 					return ui.Result{Outcome: ui.Failure, Label: "Unavailable", Detail: "working tree has local changes"}
 				}
 				if status.Branch == git.BranchName(branch) && !status.Change {
 					return ui.Result{Outcome: ui.Skipped, Label: "Already on branch"}
+				}
+			}
+			if !reviewed && sg.skipDirty {
+				dirty, err := sg.HasChanges(repo.GitConfig)
+				if err != nil {
+					return ui.Result{Outcome: ui.Failure, Label: "Unavailable", Detail: ui.ErrorDetail(err)}
+				}
+				if dirty {
+					return ui.Result{Outcome: ui.Skipped, Label: "Skipped", Detail: "working tree has local changes"}
 				}
 			}
 			err := sg.switchRepo(switchInputPayload{gitRepo: repo.GitConfig, targetBranch: branch, force: force})
@@ -96,7 +112,7 @@ func New(dm *dependency.Manager) *switchCmd {
 }
 
 func (s *switchCmd) Command() *cobra.Command {
-	var force bool
+	var force, skipDirty bool
 	var filter *sourceflags.Filter
 
 	cmd := &cobra.Command{
@@ -119,11 +135,11 @@ func (s *switchCmd) Command() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if !force && !routine.AllClean(cm.Repos, g) {
+			if !force && !skipDirty && !routine.AllClean(cm.Repos, g) {
 				return errors.New("some of the repositories are not clean - it's not safe to switch")
 			}
 
-			sg := &switchGit{repos: cm.Repos, Git: g}
+			sg := &switchGit{repos: cm.Repos, Git: g, skipDirty: skipDirty}
 			if len(args) > 0 {
 				return sg.runSwitch(cmd, nil, args[0], force, nil)
 			}
@@ -133,6 +149,8 @@ func (s *switchCmd) Command() *cobra.Command {
 
 	filter = sourceflags.Bind(cmd)
 	cmd.Flags().BoolVarP(&force, "force", "f", false, "Force the switch even if some changes exist")
+	cmd.Flags().BoolVar(&skipDirty, "skip-dirty", false, "Skip repositories with working tree changes")
+	cmd.MarkFlagsMutuallyExclusive("force", "skip-dirty")
 
 	return cmd
 }
