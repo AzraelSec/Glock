@@ -67,7 +67,9 @@ func TestStartValidatesConfigAndFilterBeforeHooks(t *testing.T) {
 		want string
 	}{
 		{"invalid component", "components: {local: {run: 4}}\n" + hooks, nil, "config.components.local.run"},
-		{"unknown filter", hooks, []string{"--repos", "unknown"}, "unknown Git source"},
+		{"unknown component", hooks, []string{"--components", "unknown", "--workspaces", "unknown"}, `--components: unknown component "unknown"`},
+		{"unknown workspace", hooks, []string{"--workspaces", "unknown"}, `--workspaces: unknown workspace "unknown"`},
+		{"removed flag", hooks, []string{"--repos", "unknown"}, "unknown flag: --repos"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()

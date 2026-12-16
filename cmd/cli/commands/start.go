@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/signal"
 	"slices"
-	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -21,38 +21,42 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func selectedComponents(cfg *config.Config, repos []string) ([]string, error) {
-	selected := map[string]bool{}
-	for _, name := range repos {
-		src, ok := cfg.Sources[name]
-		if !ok || src.Type != config.SourceTypeGitHub {
-			return nil, fmt.Errorf("unknown Git source %q in --repos", name)
+func selectedComponents(cfg *config.Config, components, workspaces []string) ([]string, error) {
+	selected := make(map[string]struct{})
+	switch {
+	case len(components) > 0:
+		for _, name := range components {
+			if _, ok := cfg.Components[name]; !ok {
+				return nil, fmt.Errorf("--components: unknown component %q", name)
+			}
+			selected[name] = struct{}{}
 		}
-		selected[name] = true
-	}
-	names := []string{}
-	for name, c := range cfg.Components {
-		if len(repos) == 0 || (c.Source != nil && selected[*c.Source]) {
-			names = append(names, name)
+	case len(workspaces) > 0:
+		for _, name := range workspaces {
+			members, ok := cfg.Workspaces[name]
+			if !ok {
+				return nil, fmt.Errorf("--workspaces: unknown workspace %q", name)
+			}
+			for _, member := range members {
+				selected[member] = struct{}{}
+			}
 		}
+	default:
+		return slices.Sorted(maps.Keys(cfg.Components)), nil
 	}
-	sort.Strings(names)
-	if len(repos) > 0 && len(names) == 0 {
-		return nil, errors.New("selected Git sources have no runnable components")
-	}
-	return names, nil
+	return slices.Sorted(maps.Keys(selected)), nil
 }
 
 var errOutputDrainTimeout = errors.New("output incomplete: terminal writer did not drain before shutdown")
 
 func startFactory(dm *dependency.Manager) *cobra.Command {
-	var repos []string
+	var components, workspaces []string
 	cmd := &cobra.Command{Use: "start", Short: "Start the development stack 🚀", RunE: func(cmd *cobra.Command, args []string) error {
 		project, err := dm.LoadProject()
 		if err != nil {
 			return err
 		}
-		names, err := selectedComponents(project.Config, repos)
+		names, err := selectedComponents(project.Config, components, workspaces)
 		if err != nil {
 			return err
 		}
@@ -67,7 +71,8 @@ func startFactory(dm *dependency.Manager) *cobra.Command {
 		fmt.Fprintln(cmd.OutOrStdout(), color.GreenString("Execution completed"))
 		return nil
 	}}
-	cmd.Flags().StringArrayVarP(&repos, "repos", "r", nil, "list of repository you want to start")
+	cmd.Flags().StringArrayVar(&components, "components", nil, "component key to start (repeatable)")
+	cmd.Flags().StringArrayVar(&workspaces, "workspaces", nil, "workspace to start (repeatable, ignored with --components)")
 	return cmd
 }
 

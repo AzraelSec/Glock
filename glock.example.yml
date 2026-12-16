@@ -61,8 +61,9 @@ components:
     depends_on: [SPA]            # no SPA check, so waits for process launch
     run: "caddy reverse-proxy --from :8080 --to :3000"
 
-# Workspaces group component keys for runtime operations. The CLI's
-# glock start --repos filter takes Git source keys such as backend.
+# Workspaces group component keys for runtime operations.
+# Select workspace members with glock start --workspaces backend-focused.
+# Select component keys directly with glock start --components api.
 workspaces:
   backend-focused:
     - api

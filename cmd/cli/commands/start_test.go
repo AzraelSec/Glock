@@ -17,18 +17,32 @@ import (
 )
 
 func TestStartSelection(t *testing.T) {
-	source := "repo"
-	cfg := &config.Config{Sources: map[string]config.Source{"repo": {Type: config.SourceTypeGitHub}}, Components: map[string]config.Component{"a": {Source: &source}, "b": {Source: &source}, "service": {}}}
-	names, err := selectedComponents(cfg, []string{"repo"})
-	if err != nil || strings.Join(names, ",") != "a,b" {
-		t.Fatalf("%v %v", names, err)
+	cfg := &config.Config{
+		Components: map[string]config.Component{"api": {}, "web": {}, "worker": {}},
+		Workspaces: map[string][]string{
+			"backend":  {"worker", "api"},
+			"frontend": {"web", "api"},
+			"empty":    nil,
+		},
 	}
-	names, err = selectedComponents(cfg, nil)
-	if err != nil || len(names) != 3 {
-		t.Fatalf("%v %v", names, err)
-	}
-	if _, err = selectedComponents(cfg, []string{"missing"}); err == nil {
-		t.Fatal("unknown source accepted")
+	for _, tc := range []struct {
+		name                         string
+		components, workspaces, want []string
+	}{
+		{name: "default", want: []string{"api", "web", "worker"}},
+		{name: "component", components: []string{"web"}, want: []string{"web"}},
+		{name: "multiple components", components: []string{"web", "api", "web"}, want: []string{"api", "web"}},
+		{name: "workspace", workspaces: []string{"backend"}, want: []string{"api", "worker"}},
+		{name: "multiple workspaces", workspaces: []string{"frontend", "backend", "frontend"}, want: []string{"api", "web", "worker"}},
+		{name: "empty workspace", workspaces: []string{"empty"}},
+		{name: "components override workspaces", components: []string{"web"}, workspaces: []string{"backend", "unknown"}, want: []string{"web"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			names, err := selectedComponents(cfg, tc.components, tc.workspaces)
+			if err != nil || !slices.Equal(names, tc.want) {
+				t.Fatalf("got %v, %v; want %v", names, err, tc.want)
+			}
+		})
 	}
 }
 
@@ -279,7 +293,7 @@ func TestStartPreservesFinalOutputWithoutNewline(t *testing.T) {
 	}
 }
 
-func TestStartIncludesTransitiveDependenciesAcrossRepos(t *testing.T) {
+func TestStartIncludesTransitiveDependenciesAcrossSources(t *testing.T) {
 	root := t.TempDir()
 	for _, name := range []string{"backend", "frontend"} {
 		if err := os.Mkdir(filepath.Join(root, name), 0700); err != nil {
@@ -308,7 +322,7 @@ components:
 	if err != nil {
 		t.Fatal(err)
 	}
-	names, err := selectedComponents(cfg, []string{"frontend"})
+	names, err := selectedComponents(cfg, []string{"web"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

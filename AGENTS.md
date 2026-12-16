@@ -37,7 +37,9 @@
 
 ## Runtime and Lifecycle
 - `start` uses engine sessions, awaited hooks, and component dotenv files; host environment values win.
-- `start --repos repoA --repos repoB` filters components by Git-source key.
+- Repeat `start --components` for component keys or `start --workspaces` for
+  workspace names. When both flags are set, component selection takes priority.
+  Glock includes transitive dependencies from any source.
 - No filter starts all components, including sourceless services. Glock cleans up failed components while healthy ones keep running.
 - Existing startup/shutdown lists retain their behavior; `on.steps` pairs successful startup tasks with reverse-order cleanup.
 - Live output queues and snapshot history are bounded and report output loss; environment values are excluded from frontend snapshots.

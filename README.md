@@ -242,14 +242,17 @@ selection against the downloaded config before writing it or cloning.
 ```sh
 glock config validate
 glock start
-glock start --repos backend
+glock start --components api --components api-docs
+glock start --workspaces backend-focused --workspaces only-frontend
 ```
 
 `glock config validate` checks field values and references without starting
-processes. `glock start` starts all components, including sourceless ones.
-`--repos` selects components by Git source key and also starts their transitive
-prerequisites, including prerequisites from other sources. In the example,
-`--repos frontend` selects `SPA` and includes its dependency `api`.
+processes. With neither flag, `glock start` starts all components, including
+sourceless ones. Repeat `--components` to select component keys, or repeat
+`--workspaces` to select all members of those workspaces. When both flags are
+present, `--components` takes priority and workspace selections are ignored.
+Glock also starts transitive dependencies, including those from other sources.
+For example, `--workspaces only-frontend` selects `SPA` and brings in `api`.
 For stacks that use readiness or dependencies, `start` reports which components
 passed a check and which started without one.
 
