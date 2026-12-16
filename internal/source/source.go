@@ -9,8 +9,6 @@ import (
 	"github.com/AzraelSec/glock/internal/git"
 )
 
-var errNotImplemented = errors.New("not yet implemented")
-
 // Source is a unified interface over the `sources` entries of glock.yml.
 // Each concrete implementation knows how to update its materialized
 // working directory; the mechanism is type-specific and opaque to the
@@ -44,11 +42,6 @@ func NewSource(cfg config.Source, projectDir string, g git.Git) (Source, error) 
 		}, nil
 	case config.SourceTypeFilesystem:
 		return filesystemSource{dir: dir}, nil
-	case config.SourceTypeS3:
-		if cfg.URL == nil {
-			return nil, fmt.Errorf("source type %q requires url", cfg.Type)
-		}
-		return s3Source{dir: dir, url: *cfg.URL}, nil
 	default:
 		return nil, fmt.Errorf("unsupported source type %q", cfg.Type)
 	}

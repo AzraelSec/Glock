@@ -89,15 +89,9 @@ directory at `/opt/acme/tools`. Each source requires a `type` and a local `path`
   `glock init local` to clone the checkout.
 - `filesystem` uses an existing directory. Its `path` can be absolute or
   relative to the project root.
-- `http` requires a `url`. Populate `path` manually before starting a
-  component that uses the source.
 
-**Planned for a future release:** S3 downloads. The schema accepts `s3`
-entries, but Glock does not download their contents yet.
-
-Remote source paths must be relative and contain no `..` segments. A Git
-source's `path` must name a subdirectory of the project root. Symlinks may
-resolve outside the project root.
+Git source paths must name a subdirectory of the project root and contain
+no `..` segments. Symlinks may resolve outside the project root.
 
 For Git sources, `updater` selects `yarn`, `npm`, `pnpm`, `bundler`, `go mod`, or
 `cargo`. Omit it to infer the updater from dependency files, or set it to
@@ -217,6 +211,10 @@ field and rename source directory fields from `out` to `path`. The built-in
 migration command has been removed. Validate the rewritten config before
 starting the project. See [GitHub Releases](https://github.com/AzraelSec/Glock/releases)
 for changes in each release.
+
+If you populate a directory manually for an old `http` or `s3` source, keep
+its source key and `path`, set `type: filesystem`, and remove `url`. Components
+can keep referencing the same source key.
 
 ## Commands
 

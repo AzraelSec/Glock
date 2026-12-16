@@ -23,9 +23,8 @@ sources:
     head: main
     path: a
   asset:
-    type: http
+    type: filesystem
     path: assets
-    url: https://example.com/archive
 components:
   first: {source: z, run: echo first}
   second: {source: z, run: echo second}

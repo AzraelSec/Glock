@@ -2,10 +2,10 @@ package config
 
 // Schema for glock.yml.
 
-// A relative output directory inside the project folder. Absolute
+// A relative checkout directory inside the project folder. Absolute
 // paths and parent-directory traversal are rejected lexically. Symlinks may
 // resolve outside the project root; this is not a containment boundary.
-#RemoteDir: string & != "" & !~"^/" & !~"(^|/)\\.\\.(/|$)"
+#CheckoutDir: string & != "" & !~"^/" & !~"(^|/)\\.\\.(/|$)"
 
 // A reusable one-shot command. Used in `on.startup`,
 // `on.shutdown`, `components.*.on.*`, and top-level `tasks`.
@@ -16,38 +16,20 @@ package config
 
 // A Source acquires and materializes a working directory.
 // `type` discriminates which fields apply.
-#Source: #SourceGitHub | #SourceHTTP | #SourceS3 | #SourceFilesystem
+#Source: #SourceGitHub | #SourceFilesystem
 
 #SourceGitHub: {
 	updater?: string
 	exclude_tag?: bool
 	type!: "github"
-	path: #RemoteDir & !~"^(\\./+)*\\.?$"
+	path: #CheckoutDir & !~"^(\\./+)*\\.?$"
 	url:  string & != "" // git URL
 	head: string & != "" // required: default branch or tag
-}
-
-#SourceHTTP: {
-	type!: "http"
-	path: #RemoteDir
-	url:  string & != ""
-
-	// no `head`: http has no branch concept
-}
-
-#SourceS3: {
-	type!: "s3"
-	path: #RemoteDir
-	url:  string & != ""
-
-	// no `head`: s3 has no branch concept
 }
 
 #SourceFilesystem: {
 	type!: "filesystem"
 	path: string & != "" // existing local directory
-
-	// no `head`: filesystem has no branch concept
 }
 
 // A Component is a declarative unit; it is not a running Process.

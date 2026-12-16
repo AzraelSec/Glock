@@ -20,8 +20,8 @@ func TestParseConfig_ValidExample(t *testing.T) {
 		t.Fatalf("parse: %v", err)
 	}
 
-	if len(cfg.Sources) != 4 {
-		t.Errorf("wanted 4 sources, got %d", len(cfg.Sources))
+	if len(cfg.Sources) != 3 {
+		t.Errorf("wanted 3 sources, got %d", len(cfg.Sources))
 	}
 	if len(cfg.Components) != 4 {
 		t.Errorf("wanted 4 components, got %d", len(cfg.Components))
@@ -415,8 +415,6 @@ func TestSourceTypesMatchCUESchema(t *testing.T) {
 
 	goTypes := []SourceType{
 		SourceTypeGitHub,
-		SourceTypeHTTP,
-		SourceTypeS3,
 		SourceTypeFilesystem,
 	}
 	goSet := make(map[string]bool, len(goTypes))
@@ -448,12 +446,11 @@ func TestSourcePaths(t *testing.T) {
 		{"git absolute", `type: github, path: /tmp/repo, url: 'git@github.com:org/repo.git', head: main`, false},
 		{"git traversal", `type: github, path: ../repo, url: 'git@github.com:org/repo.git', head: main`, false},
 		{"old out", `type: github, out: repo, url: 'git@github.com:org/repo.git', head: main`, false},
-		{"http", `type: http, path: downloads, url: 'https://example.com/a'`, true},
-		{"http missing", `type: http, url: 'https://example.com/a'`, false},
-		{"s3", `type: s3, path: data, url: 's3://bucket/key'`, true},
-		{"s3 missing", `type: s3, url: 's3://bucket/key'`, false},
+		{"removed http", `type: http, path: downloads, url: 'https://example.com/a'`, false},
+		{"removed s3", `type: s3, path: data, url: 's3://bucket/key'`, false},
 		{"filesystem absolute", `type: filesystem, path: /opt/tools`, true},
 		{"filesystem relative", `type: filesystem, path: ../tools`, true},
+		{"filesystem url", `type: filesystem, path: tools, url: 'https://example.com/a'`, false},
 		{"filesystem missing", `type: filesystem`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

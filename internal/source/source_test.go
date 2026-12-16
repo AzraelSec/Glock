@@ -147,24 +147,8 @@ func TestGitHubSourceRequiresPath(t *testing.T) {
 	}
 }
 
-func TestS3Source_PullNotImplemented(t *testing.T) {
-	cfg := config.Source{
-		Type: "s3",
-		Path: new("data"),
-		URL:  new("https://bucket.s3.amazonaws.com/file"),
-	}
-	src, err := NewSource(cfg, "/project", &mockGit{})
-	if err != nil {
-		t.Fatalf("NewSource: %v", err)
-	}
-
-	if err := src.Pull(); err == nil {
-		t.Fatal("expected s3 Pull to report not implemented")
-	}
-}
-
 func TestNewSource_UnsupportedType(t *testing.T) {
-	for _, typ := range []config.SourceType{"http", "unknown"} {
+	for _, typ := range []config.SourceType{"http", "s3", "unknown"} {
 		cfg := config.Source{Type: typ, Path: new("src"), URL: new("https://example.com")}
 		if _, err := NewSource(cfg, "/project", &mockGit{}); err == nil {
 			t.Errorf("expected error for unsupported type %q", typ)
@@ -173,11 +157,8 @@ func TestNewSource_UnsupportedType(t *testing.T) {
 }
 
 func TestNewSource_MissingRequiredFields(t *testing.T) {
-	if _, err := NewSource(config.Source{Type: "github"}, "/project", &mockGit{}); err == nil {
+	if _, err := NewSource(config.Source{Type: "github", Path: new("src")}, "/project", &mockGit{}); err == nil {
 		t.Error("expected error for github without url/head")
-	}
-	if _, err := NewSource(config.Source{Type: "s3"}, "/project", &mockGit{}); err == nil {
-		t.Error("expected error for s3 without url")
 	}
 }
 

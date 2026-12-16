@@ -33,8 +33,6 @@ type SourceType string
 
 const (
 	SourceTypeGitHub     SourceType = "github"
-	SourceTypeHTTP       SourceType = "http"
-	SourceTypeS3         SourceType = "s3"
 	SourceTypeFilesystem SourceType = "filesystem"
 )
 
