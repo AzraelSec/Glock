@@ -1,6 +1,4 @@
-# Glock - Simplify Multi-Repository Project Management
-
-> Shooting flies with a bazooka
+# Glock
 
 <p align="center">
    <img alt="Glock Logo" src="/assets/logo.png" width="250">
@@ -12,66 +10,117 @@
     <a href="https://coveralls.io/github/AzraelSec/Glock?branch=main"><img src="https://coveralls.io/repos/github/AzraelSec/Glock/badge.svg?branch=main" alt="Coverage Status" /></a>
 </p>
 
-## Introduction
+Glock lets you manage multiple repositories and run development services
+from one `glock.yml` file. You can use either capability on its own or both
+together.
 
-Welcome to Glock, the ultimate tool for managing your multi-repository projects with ease! Are you tired of juggling multiple repositories, versioning issues, and complex stacks? Look no further! Glock is here to simplify your development process and make it as effortless as shooting flies with a bazooka!
-
-Glock is a powerful open-source project developed in Go, designed to assist teams in managing the development of their multi-repository projects. It offers a range of handy commands that streamline versioning, stack execution, and other useful operations. With Glock, you can bid farewell to those tedious manual tasks and embrace a smoother, more efficient workflow.
+- **Manage repositories.** Clone libraries, documentation, or infrastructure
+  repositories, check their Git status, and switch branches across them.
+  None of the repositories needs a startup command.
+- **Run a development stack.** Start an API and a web app together, wait for
+  the API to accept requests before launching the app, and see both services’
+  logs in one terminal.
 
 > [!WARNING]
-> Please keep in mind that Glock is still under active development
-> and therefore backward compatibility is not guaranteed and breaking changes are expected.
-
-> [!NOTE]
-> There is still no documentation on Glock configuration. It'll be produced and published as soon as possible.
-
-## Key Features
-
-- **Effortless Versioning:** Glock makes version management a breeze, allowing you to easily handle multiple repositories and their associated versions. Say goodbye to versioning conflicts and hello to seamless collaboration.
-
-- **Streamlined Stack Execution:** With Glock, running your stack becomes a walk in the park, even if you're dealing with heterogeneous stacks. Its intuitive commands ensure that your projects operate smoothly and consistently across different environments.
-
-- **All-in-One Solution:** Glock serves as your go-to tool, eliminating the need for countless small scripts to perform various development tasks. Say goodbye to fragmented workflows and welcome a unified solution for managing your multi-repository projects.
-
-- **Open Source:** Glock is an open-source project, which means it's not only free to use but also encourages community contribution. You can enhance Glock's functionality, fix issues, or customize it to suit your unique requirements.
+> Glock is under active development. Check the [release notes](https://github.com/AzraelSec/Glock/releases)
+> for breaking changes before upgrading.
 
 ## Getting Started
 
-To get started with Glock, follow these simple steps:
+1. Download the build for your operating system and architecture from
+   [GitHub Releases](https://github.com/AzraelSec/Glock/releases).
+2. Put the `glock` executable in a directory on your `PATH` and run
+   `glock --help` to check the installation.
 
-1. Clone the Glock repository to your local machine using the following command:
+### Run your first stack
 
-   ```bash
-   git clone https://github.com/AzraelSec/glock.git
-   ```
+With Python 3 available as `python3` and ports 8000 and 8001 free, create
+an empty directory and save this as `glock.yml` inside it.
 
-2. Change to the project directory:
+```yaml
+components:
+  site:
+    run: python3 -m http.server 8000 --bind 127.0.0.1
+    readiness:
+      http: http://127.0.0.1:8000/
+  docs:
+    run: python3 -m http.server 8001 --bind 127.0.0.1
+    depends_on: [site]
+```
 
-   ```bash
-   cd glock
-   ```
+From that directory, check the configuration and start both servers.
 
-3. Before using Glock, make sure you have Go installed on your system. You can download and install Go from the [official Go website](https://golang.org/dl/).
+```sh
+glock config validate
+glock start
+```
 
-4. Build Glock by running the following command:
+Glock waits for `site` to respond before starting `docs`. Open
+[site](http://127.0.0.1:8000/) and [docs](http://127.0.0.1:8001/) to see
+the same directory listing on both ports. Press Ctrl+C to stop the stack.
 
-   ```bash
-   make build
-   ```
+## Configuration
 
-   This will compile the Glock binary.
+Put `glock.yml` in your project root. Glock finds it when you run a command
+from that directory or a subdirectory.
 
-5. Once the build is complete, you can start using Glock by running the generated executable file:
+- **Components** define the commands to run and which services they depend on.
+- **Sources** point to Git checkouts or existing directories. Components without
+  a source run from the project root, as in the example above.
+- **Workspaces** group components so you can start part of a stack.
+- **Tasks** are one-time commands that lifecycle hooks run during setup or cleanup.
 
-   ```bash
-   ./glock
-   ```
+Use the [annotated example](glock.example.yml) to adapt Glock to your project.
+The [configuration reference](docs/configuration.md) covers individual fields,
+readiness checks, and startup and shutdown order.
 
-   This will display a list of available commands and provide you with everything you need to manage your multi-repository projects effectively.
+### Manage repositories without running services
 
-<p align="center">
-   <img alt="help preview" src="/assets/help.png" width="600">
-</p>
+If you only need Git operations, define `sources` and omit `components`.
+For example, replace these URLs and branches with those of your repositories.
+
+```yaml
+sources:
+  docs:
+    type: github
+    url: https://github.com/example/docs.git
+    head: main
+    path: docs
+  infra:
+    type: github
+    url: https://github.com/example/infra.git
+    head: main
+    path: infra
+```
+
+Run `glock init local` to clone both repositories into `docs/` and `infra/`,
+then `glock git status` to check both working trees.
+
+### Configure Glock with an AI agent
+
+To help an AI agent create or maintain a Glock configuration, install the
+repository's [Glock skill](skills/glock/SKILL.md).
+
+```bash
+npx skills add AzraelSec/glock --skill glock
+```
+
+Try asking “Read our package scripts and Compose file, add the API and worker
+to `glock.yml`, and validate the result without starting services.”
+
+## Commands
+
+- `glock init local` clones repositories listed in your local `glock.yml`.
+- `glock init remote <url> [dir]` downloads a configuration and clones its repositories.
+- `glock config validate` checks configuration values and references without starting services.
+- `glock start` runs the full stack or selected components and their dependencies.
+- `glock update` updates dependencies across project sources.
+- `glock git status` groups repositories by local changes and upstream status.
+- `glock git switch [branch]` switches repositories to a branch you supply or pick interactively.
+- `glock git reset` restores configured branches or tags and pulls branch updates by default.
+- `glock git tag` (alias `glock git yeet`) creates and pushes tags using `tag_pattern`.
+
+Run `glock <command> --help` for options, for example `glock git tag --help`.
 
 ## License
 
