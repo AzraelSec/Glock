@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/AzraelSec/glock/cmd/cli/commands/config_cmd"
 	"github.com/AzraelSec/glock/cmd/cli/commands/init_cmd"
 	"github.com/AzraelSec/glock/cmd/cli/commands/status"
 	switchcmd "github.com/AzraelSec/glock/cmd/cli/commands/switch_cmd"
@@ -34,7 +35,7 @@ type RedWriter struct {
 }
 
 func (w RedWriter) Write(p []byte) (n int, err error) {
-	return color.New(color.FgHiRed).Print(string(p))
+	return color.New(color.FgHiRed).Fprint(w.output, string(p))
 }
 
 func ExecuteRoot() {
@@ -42,6 +43,7 @@ func ExecuteRoot() {
 
 	rootCmd.SetErr(RedWriter{os.Stderr})
 	rootCmd.AddCommand(
+		config_cmd.NewCommand(dm),
 		startFactory(dm),
 		init_cmd.New(dm).Command(),
 		status.NewStatus(dm).Command(),
@@ -50,5 +52,7 @@ func ExecuteRoot() {
 		resetFactory(dm),
 		tag.New(dm).Command(),
 	)
-	rootCmd.Execute()
+	if err := rootCmd.Execute(); err != nil {
+		os.Exit(1)
+	}
 }
