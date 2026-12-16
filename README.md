@@ -218,6 +218,25 @@ The examples use `glock` on your PATH. From the Glock checkout after
 `make build`, use `./glock` with the same arguments. Run `glock --help` for
 the command list or `glock <command> --help` for a command's flags.
 
+### Select sources
+
+`status`, `switch`, `reset`, `tag`, `update`, `init local`, and `init remote`
+accept `--sources` and `--exclude`. Use keys from the `sources` map. Repeat
+either flag or pass comma-separated keys. Glock starts with all eligible
+sources when `--sources` is omitted, then applies exclusions.
+
+```sh
+glock status --sources backend,frontend
+glock switch main --exclude frontend
+glock update --sources backend --sources tools
+```
+
+Unknown keys are errors. An explicit `--sources` selection must be eligible
+for the command. For example, a source with `exclude_tag: true` stays out of
+tagging, and a filesystem source needs a supported updater to run an update.
+An empty selection performs no work. Remote initialization validates the
+selection against the downloaded config before writing it or cloning.
+
 ### Validate and run a stack
 
 ```sh
@@ -260,9 +279,7 @@ These commands operate on the Git sources defined in `glock.yml`.
   tag share a name, the local branch takes precedence. A tag checkout uses
   detached HEAD and skips pulling. In an interactive terminal, a live table
   shows each source's current phase and the reason for any wait, skip, or failure.
-  Use `--exclude frontend` to omit a source by
-  key. Repeat `--exclude` or pass comma-separated keys to omit several. A dirty
-  selected repository blocks reset by default. Add `--skip-dirty` to leave
+  A dirty selected repository blocks reset by default. Add `--skip-dirty` to leave
   those repositories alone and continue with clean ones. Independent Git
   repositories reset in parallel. Sources with overlapping checkout paths or
   shared Git metadata reset in source-key order. Reset does not recurse into

@@ -43,7 +43,7 @@ components:
 	if cm.Repos[0].GitConfig.Path != filepath.Join(root, "a") || cm.Repos[1].GitConfig.Path != filepath.Join(root, "custom") {
 		t.Fatal(cm.Repos)
 	}
-	if cm.Repos[1].GitConfig.Refs != "develop" || !cm.Repos[1].Config.ExcludeTag || cm.TagPattern != "v1" {
+	if cm.Repos[1].GitConfig.Refs != "develop" || cm.TagPattern != "v1" {
 		t.Fatal(cm)
 	}
 }

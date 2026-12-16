@@ -64,6 +64,7 @@ func TestUpdateUsesProjectSources(t *testing.T) {
 		{"filesystem only", filesystemSources, []string{"--disableTui"}},
 		{"mixed default view", append(append([]fixture{}, gitSources...), filesystemSources...), []string{}},
 		{"raw output", filesystemSources, []string{"--disableTui", "--output"}},
+		{"excluded update errors", []fixture{filesystemSources[0], filesystemSources[5], filesystemSources[6]}, []string{"--disableTui", "--exclude", "invalid,missing"}},
 		{"nothing opted in", filesystemSources[2:5], []string{"--disableTui"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -112,6 +113,9 @@ func TestUpdateUsesProjectSources(t *testing.T) {
 				} else if err != nil || string(calls) != source.want+"\n" {
 					t.Errorf("%s updates: got %q, %v, want exactly one %s call", source.name, calls, err, source.want)
 				}
+				if tc.name == "excluded update errors" {
+					continue
+				}
 				switch source.name {
 				case "invalid":
 					if !strings.Contains(report, "invalid") || !strings.Contains(report, `unsupported updater "unknown"`) {
@@ -125,6 +129,9 @@ func TestUpdateUsesProjectSources(t *testing.T) {
 			}
 			if tc.name == "nothing opted in" && !strings.Contains(report, "No sources opted in") {
 				t.Errorf("missing empty selection message: %s", report)
+			}
+			if tc.name == "excluded update errors" && (strings.Contains(report, "invalid") || strings.Contains(report, "missing")) {
+				t.Errorf("excluded targets appeared in the update report: %s", report)
 			}
 			if tc.name == "raw output" && (stdout.String() != strings.Repeat("raw updater output\n", 2) || !strings.Contains(stderr.String(), "unsupported updater")) {
 				t.Errorf("raw mode stdout = %q, stderr = %q", stdout.String(), stderr.String())

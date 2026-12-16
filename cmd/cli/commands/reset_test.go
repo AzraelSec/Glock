@@ -274,7 +274,7 @@ func TestResetExcludesSourcesBeforeCheckingWorkingTrees(t *testing.T) {
 		wantErr string
 	}{
 		{[]string{"--skip-pull"}, "not clean"},
-		{[]string{"--skip-pull", "--exclude", "api,typo"}, `unknown Git source "typo" in --exclude`},
+		{[]string{"--skip-pull", "--exclude", "api,typo"}, `unknown source "typo" in --exclude`},
 	} {
 		cmd := resetFactory(dependency.NewManager())
 		cmd.SetArgs(tc.args)

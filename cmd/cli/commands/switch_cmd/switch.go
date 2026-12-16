@@ -2,8 +2,10 @@ package switchcmd
 
 import (
 	"errors"
+	"fmt"
 	"io"
 
+	"github.com/AzraelSec/glock/cmd/cli/commands/sourceflags"
 	"github.com/AzraelSec/glock/internal/config"
 	"github.com/AzraelSec/glock/internal/dependency"
 	"github.com/AzraelSec/glock/internal/dir"
@@ -86,49 +88,51 @@ func (sg *switchGit) runSwitch(cmd *cobra.Command, in io.Reader, branch string, 
 }
 
 type switchCmd struct {
-	cm  *config.ConfigManager
-	g   git.Git
-	err error
+	dm *dependency.Manager
 }
 
 func New(dm *dependency.Manager) *switchCmd {
-	scmd := &switchCmd{}
-	scmd.g, scmd.err = dm.GetGit()
-	if scmd.err != nil {
-		return scmd
-	}
-	scmd.cm, scmd.err = dm.GetConfigManager()
-	return scmd
+	return &switchCmd{dm: dm}
 }
 
 func (s *switchCmd) Command() *cobra.Command {
-	var force *bool
+	var force bool
+	var filter *sourceflags.Filter
 
 	cmd := &cobra.Command{
 		Use:   "switch [branch]",
 		Short: "Switch repositories to a branch",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if s.err != nil {
-				return s.err
+			project, err := s.dm.LoadProject()
+			if err != nil {
+				return err
 			}
-
-			if !*force && !routine.AllClean(s.cm.Repos, s.g) {
+			cm, err := filter.Repositories(project, sourceflags.GitOnly)
+			if err != nil {
+				return err
+			}
+			if len(cm.Repos) == 0 {
+				_, err := fmt.Fprintln(cmd.OutOrStdout(), "No repositories to switch.")
+				return err
+			}
+			g, err := s.dm.GetGit()
+			if err != nil {
+				return err
+			}
+			if !force && !routine.AllClean(cm.Repos, g) {
 				return errors.New("some of the repositories are not clean - it's not safe to switch")
 			}
 
-			sg := &switchGit{
-				repos: s.cm.Repos,
-				Git:   s.g,
-			}
-
+			sg := &switchGit{repos: cm.Repos, Git: g}
 			if len(args) > 0 {
-				return sg.runSwitch(cmd, nil, args[0], *force, nil)
+				return sg.runSwitch(cmd, nil, args[0], force, nil)
 			}
-			return sg.runPicker(cmd, *force)
+			return sg.runPicker(cmd, force)
 		},
 	}
 
-	force = cmd.Flags().BoolP("force", "f", false, "Force the switch even if some changes exist")
+	filter = sourceflags.Bind(cmd)
+	cmd.Flags().BoolVarP(&force, "force", "f", false, "Force the switch even if some changes exist")
 
 	return cmd
 }

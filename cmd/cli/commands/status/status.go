@@ -1,6 +1,7 @@
 package status
 
 import (
+	"github.com/AzraelSec/glock/cmd/cli/commands/sourceflags"
 	"github.com/AzraelSec/glock/internal/config"
 	"github.com/AzraelSec/glock/internal/dependency"
 	"github.com/AzraelSec/glock/internal/dir"
@@ -16,9 +17,8 @@ type statusOutputPayload struct {
 }
 
 type status struct {
-	cm  *config.ConfigManager
-	g   git.Git
-	err error
+	dm *dependency.Manager
+	g  git.Git
 }
 
 func (s *status) statusRepo(gr git.Repo) (statusOutputPayload, error) {
@@ -43,25 +43,31 @@ func (s *status) statusRepo(gr git.Repo) (statusOutputPayload, error) {
 }
 
 func NewStatus(dm *dependency.Manager) *status {
-	s := &status{}
-	s.g, s.err = dm.GetGit()
-	if s.err != nil {
-		return s
-	}
-	s.cm, s.err = dm.GetConfigManager()
-	return s
+	return &status{dm: dm}
 }
 
 func (s *status) Command() *cobra.Command {
-	return &cobra.Command{
+	var filter *sourceflags.Filter
+	cmd := &cobra.Command{
 		Use:   "status",
 		Short: "Show the current branch and Git status for each repository",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if s.err != nil {
-				return s.err
+			project, err := s.dm.LoadProject()
+			if err != nil {
+				return err
 			}
-
-			return s.runTui(cmd)
+			cm, err := filter.Repositories(project, sourceflags.GitOnly)
+			if err != nil {
+				return err
+			}
+			g, err := s.dm.GetGit()
+			if err != nil && len(cm.Repos) != 0 {
+				return err
+			}
+			service := status{g: g}
+			return service.runTui(cmd, cm.Repos)
 		},
 	}
+	filter = sourceflags.Bind(cmd)
+	return cmd
 }

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"syscall"
 
+	"github.com/AzraelSec/glock/cmd/cli/commands/sourceflags"
 	"github.com/AzraelSec/glock/internal/config"
 	"github.com/AzraelSec/glock/internal/dependency"
 	"github.com/AzraelSec/glock/internal/dir"
@@ -113,6 +114,7 @@ func (target updateTarget) run(ctx context.Context, out io.Writer) (updateResult
 
 func NewCommand(dm *dependency.Manager) *cobra.Command {
 	var output, disableTui bool
+	var filter *sourceflags.Filter
 
 	cmd := &cobra.Command{
 		Use:   "update",
@@ -127,6 +129,25 @@ func NewCommand(dm *dependency.Manager) *cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			project, err := dm.LoadProject()
+			if err != nil {
+				return err
+			}
+			project, err = filter.Select(project, func(source config.Source) string {
+				if source.Updater == ignoreTag && (filter.HasIncludes() || source.Type == config.SourceTypeFilesystem) {
+					return "updater is set to _ignore_"
+				}
+				if source.Type == config.SourceTypeFilesystem {
+					if source.Updater == "" {
+						return "filesystem sources require an explicit updater"
+					}
+					if filter.HasIncludes() {
+						if _, err := matchUpdaterByTag(source.Updater); err != nil {
+							return fmt.Sprintf("unsupported updater %q", source.Updater)
+						}
+					}
+				}
+				return ""
+			})
 			if err != nil {
 				return err
 			}
@@ -145,6 +166,7 @@ func NewCommand(dm *dependency.Manager) *cobra.Command {
 		},
 	}
 
+	filter = sourceflags.Bind(cmd)
 	cmd.Flags().BoolVarP(&output, "output", "o", false, "Print updater output to stdout (requires --disableTui)")
 	cmd.Flags().BoolVar(&disableTui, "disableTui", false, "Disable TUI")
 	return cmd

@@ -7,6 +7,7 @@ import (
 	"text/template"
 	"time"
 
+	"github.com/AzraelSec/glock/cmd/cli/commands/sourceflags"
 	"github.com/AzraelSec/glock/internal/config"
 	"github.com/AzraelSec/glock/internal/dependency"
 	"github.com/AzraelSec/glock/internal/dir"
@@ -16,9 +17,9 @@ import (
 )
 
 type tagCmd struct {
-	cm  *config.ConfigManager
-	g   git.Git
-	err error
+	cm *config.ConfigManager
+	g  git.Git
+	dm *dependency.Manager
 }
 
 type tagOutputPayload struct {
@@ -112,13 +113,7 @@ func pushRemote(remotes []git.Remote) (git.Remote, error) {
 }
 
 func New(dm *dependency.Manager) *tagCmd {
-	tcmd := &tagCmd{}
-	tcmd.g, tcmd.err = dm.GetGit()
-	if tcmd.err != nil {
-		return tcmd
-	}
-	tcmd.cm, tcmd.err = dm.GetConfigManager()
-	return tcmd
+	return &tagCmd{dm: dm}
 }
 
 type tagRunnerFunc func(tagInputPayload) (tagOutputPayload, error)
@@ -149,45 +144,57 @@ func runnerArgs(g git.Git, repos []config.LiveRepo, tagPattern string, useCurren
 
 func (t *tagCmd) Command() *cobra.Command {
 	var disableTui, useCurrent, skipPush, pullBefore, preview *bool
+	var filter *sourceflags.Filter
 
 	cmd := &cobra.Command{
 		Use:     "tag",
 		Aliases: []string{"yeet"},
 		Short:   "Create and push a lightweight tag for each repository",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if t.err != nil {
-				return t.err
+			project, err := t.dm.LoadProject()
+			if err != nil {
+				return err
 			}
-
-			if t.cm.TagPattern == "" {
-				return errors.New("you need to define `tag_pattern` in your config to use this command")
-			}
-
-			repos := make([]config.LiveRepo, 0)
-			for _, repo := range t.cm.Repos {
-				if repo.Config.ExcludeTag {
-					continue
+			cm, err := filter.Repositories(project, func(source config.Source) string {
+				if reason := sourceflags.GitOnly(source); reason != "" {
+					return reason
 				}
-				repos = append(repos, repo)
+				if source.ExcludeTag {
+					return "exclude_tag is enabled"
+				}
+				return ""
+			})
+			if err != nil {
+				return err
 			}
+			repos := cm.Repos
 
 			if len(repos) == 0 {
 				_, err := fmt.Fprintln(cmd.OutOrStdout(), ui.YELLOW.Render("no repos available for tagging"))
 				return err
 			}
 
+			if cm.TagPattern == "" {
+				return errors.New("you need to define `tag_pattern` in your config to use this command")
+			}
+			g, err := t.dm.GetGit()
+			if err != nil {
+				return err
+			}
+			tagger := &tagCmd{cm: cm, g: g}
 			if *preview {
-				return t.preview(cmd, repos, *useCurrent, *skipPush, *pullBefore)
+				return tagger.preview(cmd, repos, *useCurrent, *skipPush, *pullBefore)
 			}
 			isYeet := cmd.CalledAs() == "yeet"
 			if !*disableTui {
-				return t.runTui(cmd, repos, *useCurrent, *skipPush, *pullBefore, isYeet)
+				return tagger.runTui(cmd, repos, *useCurrent, *skipPush, *pullBefore, isYeet)
 			}
-			newCli(t.g, repos, t.cm.TagPattern, *useCurrent, *skipPush, *pullBefore, isYeet).run()
+			newCli(g, repos, cm.TagPattern, *useCurrent, *skipPush, *pullBefore, isYeet).run()
 			return nil
 		},
 	}
 
+	filter = sourceflags.Bind(cmd)
 	preview = cmd.Flags().Bool("preview", false, "Show the per-repository tag plan without applying it")
 	disableTui = cmd.Flags().Bool("disableTui", false, "Disable TUI")
 	useCurrent = cmd.Flags().BoolP("current", "c", false, "Use current branch instead of the main branch")

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/AzraelSec/glock/cmd/cli/commands/sourceflags"
 	"github.com/AzraelSec/glock/internal/dependency"
 	"github.com/AzraelSec/glock/internal/git"
 	"github.com/AzraelSec/glock/internal/log"
@@ -13,16 +14,25 @@ import (
 )
 
 func localCommand(dm *dependency.Manager) *cobra.Command {
-	return &cobra.Command{
+	var filter *sourceflags.Filter
+	cmd := &cobra.Command{
 		Use:   "local",
 		Short: "Use a local configuration to clone the configured repos",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			g, err := dm.GetGit()
+			project, err := dm.LoadProject()
+			if err != nil {
+				return err
+			}
+			cm, err := filter.Repositories(project, sourceflags.GitOnly)
 			if err != nil {
 				return err
 			}
 
-			cm, err := dm.GetConfigManager()
+			if len(cm.Repos) == 0 {
+				_, err := fmt.Fprintln(cmd.OutOrStdout(), "No repositories selected for initialization.")
+				return err
+			}
+			g, err := dm.GetGit()
 			if err != nil {
 				return err
 			}
@@ -58,4 +68,6 @@ func localCommand(dm *dependency.Manager) *cobra.Command {
 			return errors.Join(failures...)
 		},
 	}
+	filter = sourceflags.Bind(cmd)
+	return cmd
 }

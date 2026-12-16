@@ -3,6 +3,7 @@ package status
 import (
 	"strings"
 
+	"github.com/AzraelSec/glock/internal/config"
 	"github.com/AzraelSec/glock/internal/ui"
 	"github.com/spf13/cobra"
 )
@@ -13,9 +14,9 @@ const (
 	cleanAndTracked     = "Clean and tracked"
 )
 
-func (s *status) runTui(cmd *cobra.Command) error {
-	tasks := make([]ui.Task, 0, len(s.cm.Repos))
-	for _, repo := range s.cm.Repos {
+func (s *status) runTui(cmd *cobra.Command, repos []config.LiveRepo) error {
+	tasks := make([]ui.Task, 0, len(repos))
+	for _, repo := range repos {
 		tasks = append(tasks, ui.Task{Name: repo.Name, Run: func() ui.Result {
 			result, err := s.statusRepo(repo.GitConfig)
 			if err != nil {

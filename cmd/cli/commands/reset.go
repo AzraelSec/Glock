@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/AzraelSec/glock/cmd/cli/commands/sourceflags"
 	"github.com/AzraelSec/glock/internal/config"
 	"github.com/AzraelSec/glock/internal/dependency"
 	"github.com/AzraelSec/glock/internal/dir"
@@ -173,52 +174,29 @@ func locateResetRepository(g git.Git, repo git.Repo) (resetLocation, error) {
 	}
 }
 
-func resetTargets(repos []config.LiveRepo, exclude []string) ([]config.LiveRepo, error) {
-	if len(exclude) == 0 {
-		return repos, nil
-	}
-	excluded := make(map[string]bool, len(exclude))
-	for _, name := range exclude {
-		excluded[name] = false
-	}
-	targets := make([]config.LiveRepo, 0, len(repos))
-	for _, repo := range repos {
-		if _, skip := excluded[repo.Name]; skip {
-			excluded[repo.Name] = true
-			continue
-		}
-		targets = append(targets, repo)
-	}
-	for _, name := range exclude {
-		if !excluded[name] {
-			return nil, fmt.Errorf("unknown Git source %q in --exclude", name)
-		}
-	}
-	return targets, nil
-}
-
 func resetFactory(dm *dependency.Manager) *cobra.Command {
-	var exclude []string
+	var filter *sourceflags.Filter
 	var skipPull, skipDirty bool
 	cmd := &cobra.Command{
 		Use:   "reset",
 		Short: "Switch to each configured branch or tag and pull branch changes",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			g, err := dm.GetGit()
-			if err != nil {
-				return err
-			}
-			cm, err := dm.GetConfigManager()
+			project, err := dm.LoadProject()
 			if err != nil {
 				return err
 			}
 
-			targets, err := resetTargets(cm.Repos, exclude)
+			cm, err := filter.Repositories(project, sourceflags.GitOnly)
 			if err != nil {
 				return err
 			}
+			targets := cm.Repos
 			if len(targets) == 0 {
 				_, err := fmt.Fprintln(cmd.OutOrStdout(), "No repositories selected for reset.")
+				return err
+			}
+			g, err := dm.GetGit()
+			if err != nil {
 				return err
 			}
 			out := cmd.OutOrStdout()
@@ -265,7 +243,7 @@ func resetFactory(dm *dependency.Manager) *cobra.Command {
 
 	cmd.Flags().BoolVarP(&skipPull, "skip-pull", "s", false, "Skip pulling changes for branches")
 	cmd.Flags().BoolVar(&skipDirty, "skip-dirty", false, "Skip repositories with working tree changes")
-	cmd.Flags().StringSliceVar(&exclude, "exclude", nil, "Exclude Git sources by config key (repeatable or comma-separated)")
+	filter = sourceflags.Bind(cmd)
 
 	return cmd
 }
