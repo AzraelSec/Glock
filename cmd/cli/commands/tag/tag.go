@@ -197,7 +197,7 @@ func (t *tagCmd) Command() *cobra.Command {
 	filter = sourceflags.Bind(cmd)
 	preview = cmd.Flags().Bool("preview", false, "Show the per-repository tag plan without applying it")
 	disableTui = cmd.Flags().Bool("disableTui", false, "Disable TUI")
-	useCurrent = cmd.Flags().BoolP("current", "c", false, "Use current branch instead of the main branch")
+	useCurrent = cmd.Flags().BoolP("current", "c", false, "Tag the current branch instead of the configured ref")
 	skipPush = cmd.Flags().BoolP("skip-push", "s", false, "Avoid pushing the tags on remote")
 	pullBefore = cmd.Flags().BoolP("pre-pull", "p", true, "Pull the last version of the target branch before tagging")
 

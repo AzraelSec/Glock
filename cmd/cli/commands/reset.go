@@ -179,7 +179,9 @@ func resetFactory(dm *dependency.Manager) *cobra.Command {
 	var skipPull, skipDirty bool
 	cmd := &cobra.Command{
 		Use:   "reset",
-		Short: "Switch to each configured branch or tag and pull branch changes",
+		Short: "Reset checkouts to their configured branches or tags",
+		Long: "Return Git checkouts to their configured branches or tags. Branch changes are pulled by default.\n" +
+			"Use --skip-pull to skip pulling. Tag checkouts are detached and skip the pull.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			project, err := dm.LoadProject()
 			if err != nil {

@@ -45,18 +45,18 @@
 - Live output queues and snapshot history are bounded and report output loss; environment values are excluded from frontend snapshots.
 
 ## Git Commands
-- `status` groups repositories by working-tree and upstream status.
-- `switch` opens a searchable branch picker and shows an impact review before
-  switching. `switch <branch>` runs directly. `switch --force` allows dirty
+- `glock git status` groups repositories by working-tree and upstream status.
+- `glock git switch` opens a searchable branch picker and shows an impact review before
+  switching. `glock git switch <branch>` runs directly. `--force` allows dirty
   checkouts.
-- `reset --exclude` filters Git source keys before checking working trees.
+- `glock git reset --exclude` filters Git source keys before checking working trees.
   By default, a dirty selected repo stops the reset before any checkout.
-  `reset --skip-dirty` skips switching and pulling dirty repos and resets the
+  `glock git reset --skip-dirty` skips switching and pulling dirty repos and resets the
   clean ones. Tag-pinned sources are checked out in detached HEAD and skip the
   pull.
-- `tag` requires `tag_pattern`; repos with `exclude_tag: true` are skipped.
-- `tag --preview` resolves the per-repo tag plan using read-only local checks.
-  `tag --skip-push` creates local tags.
+- `glock git tag` requires `tag_pattern`. Glock skips repos with `exclude_tag: true`.
+- `glock git tag --preview` resolves the per-repo tag plan using read-only local checks.
+  `glock git tag --skip-push` creates local tags.
   Push mode requires exactly one remote per repository.
 
 ## Update Command

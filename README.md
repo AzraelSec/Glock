@@ -220,14 +220,14 @@ the command list or `glock <command> --help` for a command's flags.
 
 ### Select sources
 
-`status`, `switch`, `reset`, `tag`, `update`, `init local`, and `init remote`
-accept `--sources` and `--exclude`. Use keys from the `sources` map. Repeat
+The `git` subcommands, `update`, `init local`, and `init remote` accept
+`--sources` and `--exclude`. Use keys from the `sources` map. Repeat
 either flag or pass comma-separated keys. Glock starts with all eligible
 sources when `--sources` is omitted, then applies exclusions.
 
 ```sh
-glock status --sources backend,frontend
-glock switch main --exclude frontend --skip-dirty
+glock git status --sources backend,frontend
+glock git switch main --exclude frontend --skip-dirty
 glock update --sources backend --sources tools
 ```
 
@@ -272,26 +272,32 @@ on shutdown.
 
 ### Work with Git sources
 
-These commands operate on the Git sources defined in `glock.yml`.
+`glock git` operates on the Git sources defined in `glock.yml`.
 
-- `glock status` groups repositories by working-tree and upstream status.
-- `glock switch` opens a searchable branch picker and lets you review which
-  repositories are eligible before switching. `glock switch <branch>` switches
+- `glock git status` groups repositories by working-tree and upstream status.
+- `glock git switch` opens a searchable branch picker and lets you review which
+  repositories are eligible before switching. `glock git switch <branch>` switches
   directly. Use `--skip-dirty` to skip checkouts with local changes, or
   `--force` when you intend to allow switching dirty checkouts. These options
   are mutually exclusive.
-- `glock reset` returns repositories to their configured refs. If a branch and
-  tag share a name, the local branch takes precedence. A tag checkout uses
-  detached HEAD and skips pulling. In an interactive terminal, a live table
+- `glock git reset` returns checkouts to their configured branches or tags.
+  It pulls branch changes by default. A tag checkout uses detached HEAD and
+  skips pulling. If a branch and tag share a name, the local branch takes
+  precedence. In an interactive terminal, a live table
   shows each source's current phase and the reason for any wait, skip, or failure.
   A dirty selected repository blocks reset by default. Add `--skip-dirty` to leave
   those repositories alone and continue with clean ones. Independent Git
   repositories reset in parallel. Sources with overlapping checkout paths or
   shared Git metadata reset in source-key order. Reset does not recurse into
   submodules. Configure and select a submodule as its own source to reset it.
-- `glock tag --preview` shows the planned tag, source ref, and destination.
-  Combine it with `--skip-push`, `--current`, or `--pre-pull=false` to preview
-  the options you intend to use.
+- `glock git tag --preview` shows the planned tag, source ref, and destination.
+  Pass `--current` to tag the current branch instead of the configured ref.
+  Preview also accepts `--skip-push` and `--pre-pull=false`.
+
+The top-level forms `glock status`, `glock switch`, `glock reset`, and
+`glock tag` remain available for at least one release. `glock yeet` and
+`glock git yeet` are aliases for tagging and display the existing banner
+when creating tags.
 
 ### Update dependencies
 

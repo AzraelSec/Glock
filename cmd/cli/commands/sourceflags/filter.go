@@ -65,7 +65,7 @@ func (f *Filter) Select(project *config.Project, reason func(config.Source) stri
 
 func GitOnly(source config.Source) string {
 	if source.Type != config.SourceTypeGitHub {
-		return "requires a github source"
+		return fmt.Sprintf("requires a github source (got %s)", source.Type)
 	}
 	return ""
 }
@@ -79,9 +79,6 @@ func (f *Filter) Repositories(project *config.Project, reason func(config.Source
 		return config.RepositoryCatalog(filtered)
 	}
 	empty := &config.ConfigManager{ConfigPath: project.Path, TagPattern: project.Config.TagPattern}
-	if f.HasIncludes() || f.cmd.Flags().Changed("exclude") {
-		return empty, nil
-	}
 	for _, source := range project.Config.Sources {
 		if source.Type == config.SourceTypeGitHub {
 			return empty, nil

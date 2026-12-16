@@ -25,7 +25,7 @@ func (sg *switchGit) runPicker(cmd *cobra.Command, force bool) error {
 	in, out := cmd.InOrStdin(), cmd.OutOrStdout()
 	width, height := ui.TerminalSize(out)
 	if !ui.IsInteractive(in, out) {
-		return errors.New("provide a branch with glock switch <branch> when running without an interactive terminal")
+		return errors.New("provide a branch with glock git switch <branch> when running without an interactive terminal")
 	}
 
 	picker := newBranchPicker(sg.collectBranches, lipgloss.NewRenderer(out), force)
