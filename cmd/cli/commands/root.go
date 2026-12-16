@@ -38,7 +38,7 @@ func (w RedWriter) Write(p []byte) (n int, err error) {
 }
 
 func ExecuteRoot() {
-	dm := dependency.NewManager(CONFIG_PATH_ENV, CONFIG_FILE_NAME, MAX_CONFIG_FILE_DEPTH)
+	dm := dependency.NewManager()
 
 	rootCmd.SetErr(RedWriter{os.Stderr})
 	rootCmd.AddCommand(

@@ -7,6 +7,7 @@ import (
 	"path"
 
 	"github.com/AzraelSec/glock/internal/config"
+	"github.com/AzraelSec/glock/internal/dir"
 	"github.com/AzraelSec/glock/internal/git"
 	"github.com/AzraelSec/glock/internal/serializer"
 )
@@ -17,12 +18,8 @@ type Manager struct {
 	maxConfigFileDepth int8
 }
 
-func NewManager(configPathEnv, configFileName string, maxConfigFileDepth int8) *Manager {
-	return &Manager{
-		configPathEnv:      configPathEnv,
-		configFileName:     configFileName,
-		maxConfigFileDepth: maxConfigFileDepth,
-	}
+func NewManager() *Manager {
+	return &Manager{configPathEnv: config.ConfigPathEnv, configFileName: config.ConfigFileName, maxConfigFileDepth: config.MaxConfigFileDepth}
 }
 
 func (*Manager) GetGit() (git.Git, error) {
@@ -37,7 +34,7 @@ func (dm *Manager) ConfigManagerFromFile(dir string) (*config.ConfigManager, err
 }
 
 func (dm *Manager) GetConfigManager() (*config.ConfigManager, error) {
-	cfPath, err := dm.getConfigFilePath()
+	cfPath, err := dm.GetConfigFilePath()
 	if err != nil {
 		return nil, fmt.Errorf("impossible to identify a valid %s config file", dm.configPathEnv)
 	}
@@ -49,23 +46,6 @@ func (dm *Manager) GetConfigManager() (*config.ConfigManager, error) {
 	return cm, nil
 }
 
-func (dm *Manager) getConfigFilePath() (string, error) {
-	if v, exists := os.LookupEnv(dm.configPathEnv); exists {
-		return v, nil
-	}
-
-	wd, err := os.Getwd()
-	if err != nil {
-		return "", errors.New("impossible to find the current directory")
-	}
-
-	configPath, err := dm.findNearestConfigFile(wd, dm.maxConfigFileDepth)
-	if err != nil {
-		return "", errors.New("no configuration file found")
-	}
-	return configPath, nil
-}
-
 func loadConfigManager(configPath string) (*config.ConfigManager, error) {
 	rawConfig, err := os.ReadFile(configPath)
 	if err != nil {
@@ -75,16 +55,27 @@ func loadConfigManager(configPath string) (*config.ConfigManager, error) {
 	return config.NewConfigManager(configPath, rawConfig, serializer.NewYamlDecoder())
 }
 
-func (dm *Manager) findNearestConfigFile(currentPath string, hop int8) (string, error) {
-	_, err := os.Stat(path.Join(currentPath, dm.configFileName))
-	if err == nil {
-		return path.Join(currentPath, dm.configFileName), nil
+func (dm *Manager) GetConfigFilePath() (string, error) {
+	if v, exists := os.LookupEnv(config.ConfigPathEnv); exists {
+		return v, nil
 	}
 
-	if currentPath == "/" || hop == 0 {
-		return "", fmt.Errorf("no %s file found", dm.configFileName)
+	wd, err := os.Getwd()
+	if err != nil {
+		return "", errors.New("impossible to find the current directory")
 	}
 
-	parentDir := path.Dir(currentPath)
-	return dm.findNearestConfigFile(parentDir, hop-1)
+	configPath, err := dir.FindNearestFile(wd, config.MaxConfigFileDepth, config.ConfigFileName)
+	if err != nil {
+		return "", errors.New("no configuration file found")
+	}
+	return configPath, nil
+}
+
+func (dm *Manager) LoadProject() (*config.Project, error) {
+	path, err := dm.GetConfigFilePath()
+	if err != nil {
+		return nil, err
+	}
+	return config.LoadFile(path)
 }
