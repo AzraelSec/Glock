@@ -1,0 +1,332 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$defs": {
+        "#CheckoutDir": {
+            "allOf": [
+                {
+                    "not": {
+                        "pattern": "^/"
+                    }
+                },
+                {
+                    "not": {
+                        "pattern": "(^|/)\\.\\.(/|$)"
+                    }
+                },
+                {
+                    "type": "string",
+                    "not": {
+                        "const": ""
+                    }
+                }
+            ]
+        },
+        "#Component": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "depends_on": {
+                    "anyOf": [
+                        {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "not": {
+                                    "const": ""
+                                }
+                            }
+                        },
+                        {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                    "condition": {
+                                        "anyOf": [
+                                            {
+                                                "const": "auto"
+                                            },
+                                            {
+                                                "const": "started"
+                                            },
+                                            {
+                                                "const": "ready"
+                                            }
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "condition"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                "env_filenames": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "on": {
+                    "$ref": "#/$defs/%23On"
+                },
+                "readiness": {
+                    "$ref": "#/$defs/%23Readiness"
+                },
+                "run": {
+                    "type": "string",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "source": {
+                    "type": "string",
+                    "not": {
+                        "const": ""
+                    }
+                }
+            },
+            "required": [
+                "run"
+            ]
+        },
+        "#On": {
+            "anyOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "shutdown": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "startup": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "steps": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "cleanup": {
+                                        "type": "string",
+                                        "not": {
+                                            "const": ""
+                                        }
+                                    },
+                                    "startup": {
+                                        "type": "string",
+                                        "not": {
+                                            "const": ""
+                                        }
+                                    }
+                                },
+                                "required": [
+                                    "startup"
+                                ]
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        "#Readiness": {
+            "type": "object",
+            "properties": {
+                "attempt_timeout": {
+                    "type": "string"
+                },
+                "interval": {
+                    "type": "string"
+                },
+                "timeout": {
+                    "type": "string"
+                }
+            },
+            "anyOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "http": {
+                            "type": "string",
+                            "not": {
+                                "const": ""
+                            }
+                        }
+                    },
+                    "required": [
+                        "http"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "tcp": {
+                            "type": "string",
+                            "not": {
+                                "const": ""
+                            }
+                        }
+                    },
+                    "required": [
+                        "tcp"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "exec": {
+                            "type": "string",
+                            "not": {
+                                "const": ""
+                            }
+                        }
+                    },
+                    "required": [
+                        "exec"
+                    ]
+                }
+            ]
+        },
+        "#Source": {
+            "anyOf": [
+                {
+                    "$ref": "#/$defs/%23SourceGitHub"
+                },
+                {
+                    "$ref": "#/$defs/%23SourceFilesystem"
+                }
+            ]
+        },
+        "#SourceFilesystem": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "type": {
+                    "const": "filesystem"
+                },
+                "updater": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "path",
+                "type"
+            ]
+        },
+        "#SourceGitHub": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "exclude_tag": {
+                    "type": "boolean"
+                },
+                "head": {
+                    "type": "string",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "path": {
+                    "type": "string",
+                    "$ref": "#/$defs/%23CheckoutDir",
+                    "not": {
+                        "pattern": "^(\\./+)*\\.?$"
+                    }
+                },
+                "type": {
+                    "const": "github"
+                },
+                "updater": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string",
+                    "not": {
+                        "const": ""
+                    }
+                }
+            },
+            "required": [
+                "head",
+                "path",
+                "type",
+                "url"
+            ]
+        },
+        "#Task": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "run": {
+                    "type": "string",
+                    "not": {
+                        "const": ""
+                    }
+                }
+            },
+            "required": [
+                "run"
+            ]
+        },
+        "#Workspaces": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            }
+        }
+    },
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "components": {
+            "type": "object",
+            "additionalProperties": {
+                "$ref": "#/$defs/%23Component"
+            }
+        },
+        "on": {
+            "$ref": "#/$defs/%23On"
+        },
+        "sources": {
+            "type": "object",
+            "additionalProperties": {
+                "$ref": "#/$defs/%23Source"
+            }
+        },
+        "tag_pattern": {
+            "type": "string"
+        },
+        "tasks": {
+            "type": "object",
+            "additionalProperties": {
+                "$ref": "#/$defs/%23Task"
+            }
+        },
+        "workspaces": {
+            "type": "object",
+            "additionalProperties": {
+                "$ref": "#/$defs/%23Workspaces"
+            }
+        }
+    }
+}
