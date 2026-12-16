@@ -26,7 +26,7 @@ type LiveRepo struct {
 
 func NewConfigManager(configPath string, src []byte, d serializer.Serializer) (*ConfigManager, error) {
 	// TODO: introduce JSON-schema validation in here
-	dataSource := new(Config)
+	dataSource := new(legacyConfig)
 	if err := d.Unmarshal(src, dataSource); err != nil {
 		return nil, err
 	}

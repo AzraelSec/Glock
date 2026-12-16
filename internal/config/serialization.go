@@ -25,7 +25,7 @@ type Services struct {
 	Dispose string `yaml:"dispose" json:"dispose,omitempty"`
 }
 
-type Config struct {
+type legacyConfig struct {
 	Repos    map[string]*ConfigRepo `yaml:"repos" json:"repos"`
 	Services []Services             `yaml:"services" json:"services"`
 	Global   `yaml:",inline"`
@@ -33,7 +33,7 @@ type Config struct {
 
 var ErrConfigValidation = errors.New("invalid config")
 
-func (c Config) Validate() error {
+func (c legacyConfig) Validate() error {
 	for _, rp := range c.Repos {
 		if rp == nil || rp.Remote == "" {
 			return ErrConfigValidation
