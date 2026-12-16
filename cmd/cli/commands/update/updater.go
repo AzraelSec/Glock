@@ -44,7 +44,3 @@ func matchUpdaterByTag(tag string) (updater, error) {
 	}
 	return nil, ErrNoUpdater
 }
-
-func isIgnoreUpdaterTag(tag string) bool {
-	return tag == ignoreTag
-}

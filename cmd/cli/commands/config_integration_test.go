@@ -30,7 +30,10 @@ func TestGitCommandsRejectInapplicableConfiguration(t *testing.T) {
 			}
 			t.Setenv(config.ConfigPathEnv, path)
 			dm := dependency.NewManager()
-			commands := []*cobra.Command{init_cmd.New(dm).Command(), status.NewStatus(dm).Command(), switchcmd.New(dm).Command(), resetFactory(dm), update.NewUpdate(dm).Command(), tag.New(dm).Command()}
+			commands := []*cobra.Command{init_cmd.New(dm).Command(), status.NewStatus(dm).Command(), switchcmd.New(dm).Command(), resetFactory(dm), tag.New(dm).Command()}
+			if tc.name == "invalid source" {
+				commands = append(commands, update.NewCommand(dm))
+			}
 			for _, cmd := range commands {
 				t.Run(cmd.Name(), func(t *testing.T) {
 					cmd.SilenceErrors = true

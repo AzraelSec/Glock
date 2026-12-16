@@ -17,7 +17,6 @@ type ConfigManager struct {
 	TagPattern string
 }
 type RepoOptions struct {
-	Updater    string
 	ExcludeTag bool
 }
 type LiveRepo struct {
@@ -42,7 +41,7 @@ func RepositoryCatalog(project *Project) (*ConfigManager, error) {
 			return nil, fmt.Errorf("sources.%s.url: %w", name, err)
 		}
 		dir := src.LocalDir(project.Root)
-		cm.Repos = append(cm.Repos, LiveRepo{Name: name, GitConfig: git.Repo{Remote: remote, Refs: git.BranchName(*src.Head), Path: dir}, Config: RepoOptions{Updater: src.Updater, ExcludeTag: src.ExcludeTag}})
+		cm.Repos = append(cm.Repos, LiveRepo{Name: name, GitConfig: git.Repo{Remote: remote, Refs: git.BranchName(*src.Head), Path: dir}, Config: RepoOptions{ExcludeTag: src.ExcludeTag}})
 	}
 	if len(cm.Repos) == 0 {
 		return nil, errors.New("configuration contains no Git sources applicable to this command")

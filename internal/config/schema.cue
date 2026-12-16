@@ -28,6 +28,7 @@ package config
 }
 
 #SourceFilesystem: {
+	updater?: string
 	type!: "filesystem"
 	path: string & != "" // existing local directory
 }

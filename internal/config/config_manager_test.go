@@ -15,7 +15,6 @@ sources:
     url: git@github.com:org/z.git
     head: develop
     path: custom
-    updater: _ignore_
     exclude_tag: true
   a:
     type: github
@@ -44,7 +43,7 @@ components:
 	if cm.Repos[0].GitConfig.Path != filepath.Join(root, "a") || cm.Repos[1].GitConfig.Path != filepath.Join(root, "custom") {
 		t.Fatal(cm.Repos)
 	}
-	if cm.Repos[1].GitConfig.Refs != "develop" || cm.Repos[1].Config.Updater != "_ignore_" || !cm.Repos[1].Config.ExcludeTag || cm.TagPattern != "v1" {
+	if cm.Repos[1].GitConfig.Refs != "develop" || !cm.Repos[1].Config.ExcludeTag || cm.TagPattern != "v1" {
 		t.Fatal(cm)
 	}
 }

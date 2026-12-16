@@ -91,12 +91,8 @@ directory at `/opt/acme/tools`. Each source requires a `type` and a local `path`
   relative to the project root.
 
 Git source paths must name a subdirectory of the project root and contain
-no `..` segments. Symlinks may resolve outside the project root.
-
-For Git sources, `updater` selects `yarn`, `npm`, `pnpm`, `bundler`, `go mod`, or
-`cargo`. Omit it to infer the updater from dependency files, or set it to
-`_ignore_` to skip dependency updates. Set `exclude_tag: true` to leave that
-source out of tagging and tag previews.
+no `..` segments. Symlinks may resolve outside the project root. Set
+`exclude_tag: true` on a Git source to leave it out of tagging and tag previews.
 
 ### `components`
 
@@ -274,8 +270,19 @@ These commands operate on the Git sources defined in `glock.yml`.
 - `glock tag --preview` shows the planned tag, source ref, and destination.
   Combine it with `--skip-push`, `--current`, or `--pre-pull=false` to preview
   the options you intend to use.
-- `glock update` shows update progress. Use ↑/↓ to select a failure and Enter
-  to expand it. Press `q` or Esc to close the results once updates finish.
+
+### Update dependencies
+
+`glock update` accepts `yarn`, `npm`, `pnpm`, `bundler`, `go mod`, and `cargo`
+as source `updater` values. For Git sources, Glock uses a supported override
+or infers the updater from dependency files. Set `_ignore_` to skip a source.
+Filesystem sources opt in with a supported updater name. Omit the field, leave
+it empty, or set `_ignore_` to skip a filesystem source. A filesystem-only
+project can run updates without Git.
+
+Use ↑/↓ to select a failure and Enter to expand it. Press `q` or Esc to close
+the results once updates finish. Use `--disableTui` for plain output, or
+`--disableTui --output` to print the updater output to stdout.
 
 ## License
 

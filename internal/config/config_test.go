@@ -46,6 +46,9 @@ func TestParseConfig_ValidExample(t *testing.T) {
 	if backend.URL == nil || !strings.Contains(*backend.URL, "AzraelSec/backend") {
 		t.Errorf("unexpected backend url: %v", backend.URL)
 	}
+	if tools := cfg.Sources["tools"]; tools.Type != SourceTypeFilesystem || tools.Updater != "cargo" {
+		t.Errorf("expected a filesystem source opted in to cargo updates, got %+v", tools)
+	}
 
 	api, ok := cfg.Components["api"]
 	if !ok {
@@ -450,6 +453,8 @@ func TestSourcePaths(t *testing.T) {
 		{"removed s3", `type: s3, path: data, url: 's3://bucket/key'`, false},
 		{"filesystem absolute", `type: filesystem, path: /opt/tools`, true},
 		{"filesystem relative", `type: filesystem, path: ../tools`, true},
+		{"filesystem updater", `type: filesystem, path: tools, updater: npm`, true},
+		{"filesystem invalid updater type", `type: filesystem, path: tools, updater: 1`, false},
 		{"filesystem url", `type: filesystem, path: tools, url: 'https://example.com/a'`, false},
 		{"filesystem missing", `type: filesystem`, false},
 	} {

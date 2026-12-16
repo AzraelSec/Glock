@@ -1,77 +1,70 @@
 package update
 
 import (
-	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
-	"os/signal"
+	"strings"
+	"sync"
 
-	"github.com/AzraelSec/glock/internal/config"
 	"github.com/AzraelSec/glock/internal/runner"
 	"github.com/AzraelSec/glock/internal/ui"
+	"github.com/spf13/cobra"
 )
 
-type cli struct {
-	ctx       context.Context
-	cancelCtx context.CancelFunc
-
-	repos      []config.LiveRepo
-	updateFn   updateRunnerFunc
-	updateArgs []updateInputPayload
-
-	withOutput bool
+type synchronizedOutput struct {
+	mu  sync.Mutex
+	out io.Writer
 }
 
-func newCli(repos []config.LiveRepo, output bool) *cli {
-	ctx, cancelCtx := signal.NotifyContext(context.Background(), os.Interrupt, os.Kill)
-
-	updateFn, updateArgs := runnerArgs(ctx, repos, output)
-	return &cli{ctx, cancelCtx, repos, updateFn, updateArgs, output}
+func (w *synchronizedOutput) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.out.Write(p)
 }
 
-func (c *cli) run() {
-	defer c.cancelCtx()
-	results := runner.Run(c.updateFn, c.updateArgs)
-	if !c.withOutput {
-		c.printResult(results)
+func runCLI(ctx context.Context, cmd *cobra.Command, targets []updateTarget, output bool) error {
+	var updaterOut io.Writer
+	if output {
+		updaterOut = cmd.OutOrStdout()
+		if _, ok := updaterOut.(*os.File); !ok {
+			updaterOut = &synchronizedOutput{out: updaterOut}
+		}
 	}
-}
+	results := runner.Run(func(target updateTarget) (updateResult, error) {
+		return target.run(ctx, updaterOut)
+	}, targets)
 
-// todo: is it worth to put effort in not duplicating this?
-func (c *cli) printResult(results []runner.Result[updateOutputPayload]) {
-	var buff bytes.Buffer
-
-	for idx, repo := range c.repos {
-		res := results[idx]
-
-		if idx != 0 {
-			buff.WriteString("\n")
+	var lines []string
+	for i, target := range targets {
+		result := results[i]
+		switch {
+		case result.Error != nil:
+			line := fmt.Sprintf("⛔ %s: %s", target.name, ui.RED.Render(result.Error.Error()))
+			if output {
+				if _, err := fmt.Fprintln(cmd.ErrOrStderr(), line); err != nil {
+					return err
+				}
+			} else {
+				lines = append(lines, line)
+			}
+		case output:
+		case result.Res.ignored:
+			lines = append(lines, "🫥 "+ui.STRIKE.Render(target.name+": ignored"))
+		default:
+			selection := "configured"
+			if result.Res.inferred {
+				selection = "inferred"
+			}
+			lines = append(lines, fmt.Sprintf("✅ %s [%s] %s: %s", target.name,
+				ui.YELLOW.Render(result.Res.tag), ui.YELLOW.Render("("+selection+")"),
+				ui.GREEN.Render("dependencies updated successfully!")))
 		}
-
-		if res.Error != nil {
-			buff.WriteString("⛔ ")
-			buff.WriteString(fmt.Sprintf("%s: %s", repo.Name, ui.RED.Render(res.Error.Error())))
-			continue
-		}
-
-		if res.Res.Ignored {
-			buff.WriteString("🫥 ")
-			buff.WriteString(ui.STRIKE.Render(fmt.Sprintf("%s: ignored", repo.Name)))
-			continue
-		}
-
-		buff.WriteString(fmt.Sprintf("✅ %s", repo.Name))
-		buff.WriteString(fmt.Sprintf(" [%s] ", ui.YELLOW.Render(res.Res.UpdaterTag)))
-
-		if res.Res.Inferred {
-			buff.WriteString(ui.YELLOW.Render("(inferred)"))
-		} else {
-			buff.WriteString(ui.YELLOW.Render("(configured)"))
-		}
-
-		buff.WriteString(fmt.Sprintf(": %s", ui.GREEN.Render("repo updated successfully!")))
 	}
-
-	fmt.Print(buff.String())
+	if len(lines) == 0 {
+		return nil
+	}
+	_, err := fmt.Fprintln(cmd.OutOrStdout(), strings.Join(lines, "\n"))
+	return err
 }

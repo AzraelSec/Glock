@@ -25,6 +25,7 @@ sources:
   tools:
     type: filesystem            # an existing local directory
     path: /opt/acme/tools
+    updater: cargo              # opt in explicitly, or omit to skip updates
 
 # Components run commands from the source directory. Sourceless components
 # use the project root.
