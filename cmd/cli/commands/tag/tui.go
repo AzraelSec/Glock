@@ -9,6 +9,7 @@ import (
 	"github.com/AzraelSec/glock/internal/ui"
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 type tui struct {
@@ -39,7 +40,7 @@ func (t *tui) initModel() *model {
 		status:    RUNNING,
 		tasks:     tasks,
 		completed: make([]int, 0, len(tasks)),
-		spinner:   ui.NewSpinner(),
+		spinner:   ui.NewSpinner(lipgloss.DefaultRenderer()),
 		isYeet:    t.isYeet,
 	}
 }

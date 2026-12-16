@@ -47,7 +47,7 @@ func ExecuteRoot() {
 		startFactory(dm),
 		init_cmd.New(dm).Command(),
 		status.NewStatus(dm).Command(),
-		update.NewUpdate(dm).Command(),
+		update.NewCommand(dm),
 		switchcmd.New(dm).Command(),
 		resetFactory(dm),
 		tag.New(dm).Command(),
