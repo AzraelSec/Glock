@@ -90,9 +90,11 @@
 - The release target runs from `main` and uses GoReleaser. Publish
   release-specific notes in the matching GitHub release description.
 - For the first release with the unversioned configuration schema, include the
-  following upgrade steps in the release notes. Back up `glock.yml`, move
-  `repos` to `sources`, and define runnable commands under `components`.
-  Remove `version` and rename `out` to `path`. For former `http` or `s3` sources,
-  populate the directory manually, keep the key and path, set `type: filesystem`,
-  and remove `url`. The migration command is gone. Run `glock config validate`
-  before starting the project.
+  following upgrade steps in the release notes. Back up `glock.yml` and move
+  `repos` to `sources`. Set `type: github` and rename `remote` to `url`.
+  Set `head` to the old `main_stream`, falling back to `root_main_stream`
+  and then `main`. Replace `rel_path` with `path` relative to the directory
+  containing `glock.yml`. Account for the old `root_path` and use the repository
+  key when `rel_path` was omitted. Move runnable commands from `repos` and
+  `services` into `components`. Run `glock config validate` before starting
+  the project.
