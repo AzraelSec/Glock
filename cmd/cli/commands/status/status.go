@@ -1,24 +1,24 @@
 package status
 
 import (
+	"github.com/AzraelSec/glock/cmd/cli/commands/sourceflags"
 	"github.com/AzraelSec/glock/internal/config"
 	"github.com/AzraelSec/glock/internal/dependency"
 	"github.com/AzraelSec/glock/internal/dir"
 	"github.com/AzraelSec/glock/internal/git"
-	"github.com/AzraelSec/glock/internal/runner"
 	"github.com/spf13/cobra"
 )
 
 type statusOutputPayload struct {
-	branch     string
-	dirty      bool
-	remoteDiff bool
+	branch              string
+	dirty               bool
+	remoteDiff          bool
+	upstreamUnavailable bool
 }
 
 type status struct {
-	cm  *config.ConfigManager
-	g   git.Git
-	err error
+	dm *dependency.Manager
+	g  git.Git
 }
 
 func (s *status) statusRepo(gr git.Repo) (statusOutputPayload, error) {
@@ -32,50 +32,42 @@ func (s *status) statusRepo(gr git.Repo) (statusOutputPayload, error) {
 	if err != nil {
 		return res, err
 	}
-	diff, _ := s.g.DiffersFromRemote(gr)
+	diff, diffErr := s.g.DiffersFromRemote(gr)
 
 	res.branch = string(status.Branch)
 	res.dirty = status.Change
 	res.remoteDiff = diff
+	res.upstreamUnavailable = diffErr != nil
 
 	return res, nil
 }
 
-func (s *status) collect() []runner.Result[statusOutputPayload] {
-	statusArgs := make([]git.Repo, 0, len(s.cm.Repos))
-	statusFn := func(gr git.Repo) (statusOutputPayload, error) {
-		return s.statusRepo(gr)
-	}
-
-	for _, repo := range s.cm.Repos {
-		statusArgs = append(statusArgs, repo.GitConfig)
-	}
-
-	return runner.Run(statusFn, statusArgs)
-}
-
 func NewStatus(dm *dependency.Manager) *status {
-	s := &status{}
-	s.g, s.err = dm.GetGit()
-	if s.err != nil {
-		return s
-	}
-	s.cm, s.err = dm.GetConfigManager()
-	return s
+	return &status{dm: dm}
 }
 
 func (s *status) Command() *cobra.Command {
-	return &cobra.Command{
+	var filter *sourceflags.Filter
+	cmd := &cobra.Command{
 		Use:   "status",
-		Short: "Retrieves the current branch on each repo",
+		Short: "Show the current branch and Git status for each repository",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if s.err != nil {
-				return s.err
+			project, err := s.dm.LoadProject()
+			if err != nil {
+				return err
 			}
-
-			// todo: add CLI version
-			s.runTui()
-			return nil
+			cm, err := filter.Repositories(project, sourceflags.GitOnly)
+			if err != nil {
+				return err
+			}
+			g, err := s.dm.GetGit()
+			if err != nil && len(cm.Repos) != 0 {
+				return err
+			}
+			service := status{g: g}
+			return service.runTui(cmd, cm.Repos)
 		},
 	}
+	filter = sourceflags.Bind(cmd)
+	return cmd
 }

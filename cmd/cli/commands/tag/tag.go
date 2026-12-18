@@ -7,6 +7,7 @@ import (
 	"text/template"
 	"time"
 
+	"github.com/AzraelSec/glock/cmd/cli/commands/sourceflags"
 	"github.com/AzraelSec/glock/internal/config"
 	"github.com/AzraelSec/glock/internal/dependency"
 	"github.com/AzraelSec/glock/internal/dir"
@@ -16,15 +17,16 @@ import (
 )
 
 type tagCmd struct {
-	cm  *config.ConfigManager
-	g   git.Git
-	err error
+	cm *config.ConfigManager
+	g  git.Git
+	dm *dependency.Manager
 }
 
 type tagOutputPayload struct {
-	branch string
-	remote string
-	tag    string
+	branch  string
+	remote  string
+	tag     string
+	created bool
 }
 
 type tagInputPayload struct {
@@ -36,7 +38,7 @@ type tagInputPayload struct {
 	push          bool
 }
 
-func createTag(g git.Git, input tagInputPayload) (tagOutputPayload, error) {
+func resolveTag(g git.Git, input tagInputPayload) (tagOutputPayload, error) {
 	res := tagOutputPayload{}
 	if !dir.DirExists(input.gr.Path) {
 		return res, config.ErrRepoNotFound
@@ -56,13 +58,6 @@ func createTag(g git.Git, input tagInputPayload) (tagOutputPayload, error) {
 		res.branch = string(br)
 	}
 
-	if input.pull {
-		err := g.PullBranch(input.gr, git.BranchName(res.branch), false)
-		if err != nil {
-			return res, fmt.Errorf("impossible to pull the %s branch - %w", res.branch, err)
-		}
-	}
-
 	var hydrated bytes.Buffer
 	if err := tmpl.Execute(&hydrated, input.sharedContext.NewTagContext(res.branch)); err != nil {
 		return res, err
@@ -70,9 +65,25 @@ func createTag(g git.Git, input tagInputPayload) (tagOutputPayload, error) {
 
 	res.tag = hydrated.String()
 
+	return res, nil
+}
+
+func createTag(g git.Git, input tagInputPayload) (tagOutputPayload, error) {
+	res, err := resolveTag(g, input)
+	if err != nil {
+		return res, err
+	}
+	if input.pull {
+		if err := g.PullBranch(input.gr, git.BranchName(res.branch), false); err != nil {
+			return res, fmt.Errorf("pull %s: %w", res.branch, err)
+		}
+	}
+
 	if err := g.CreateLightweightTag(input.gr, res.tag, git.BranchName(res.branch)); err != nil {
 		return res, fmt.Errorf("impossible to create the lightweight tag on branch %s - %w", res.branch, err)
 	}
+
+	res.created = true
 
 	if !input.push {
 		return res, nil
@@ -82,25 +93,27 @@ func createTag(g git.Git, input tagInputPayload) (tagOutputPayload, error) {
 	if err != nil {
 		return res, fmt.Errorf("impossible to list remotes - %w", err)
 	}
-	if len(remotes) != 1 {
-		return res, errors.New("impossible to push tag on repos with multiple remotes")
+	remote, err := pushRemote(remotes)
+	if err != nil {
+		return res, err
 	}
-	res.remote = string(remotes[0])
+	res.remote = string(remote)
 
-	if err := g.PushTag(input.gr, git.Tag(res.tag), remotes[0]); err != nil {
-		return res, fmt.Errorf("impossible to push tag %s on %s - %w", res.tag, string(remotes[0]), err)
+	if err := g.PushTag(input.gr, git.Tag(res.tag), remote); err != nil {
+		return res, fmt.Errorf("impossible to push tag %s on %s - %w", res.tag, res.remote, err)
 	}
 	return res, nil
 }
 
-func New(dm *dependency.Manager) *tagCmd {
-	tcmd := &tagCmd{}
-	tcmd.g, tcmd.err = dm.GetGit()
-	if tcmd.err != nil {
-		return tcmd
+func pushRemote(remotes []git.Remote) (git.Remote, error) {
+	if len(remotes) != 1 {
+		return "", fmt.Errorf("pushing a tag requires exactly one remote (found %d)", len(remotes))
 	}
-	tcmd.cm, tcmd.err = dm.GetConfigManager()
-	return tcmd
+	return remotes[0], nil
+}
+
+func New(dm *dependency.Manager) *tagCmd {
+	return &tagCmd{dm: dm}
 }
 
 type tagRunnerFunc func(tagInputPayload) (tagOutputPayload, error)
@@ -130,45 +143,61 @@ func runnerArgs(g git.Git, repos []config.LiveRepo, tagPattern string, useCurren
 }
 
 func (t *tagCmd) Command() *cobra.Command {
-	var disableTui, useCurrent, skipPush, pullBefore *bool
+	var disableTui, useCurrent, skipPush, pullBefore, preview *bool
+	var filter *sourceflags.Filter
 
 	cmd := &cobra.Command{
 		Use:     "tag",
 		Aliases: []string{"yeet"},
 		Short:   "Create and push a lightweight tag for each repository",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if t.err != nil {
-				return t.err
+			project, err := t.dm.LoadProject()
+			if err != nil {
+				return err
 			}
-
-			if t.cm.TagPattern == "" {
-				return errors.New("you need to define `tag_pattern` in your config to use this command")
-			}
-
-			repos := make([]config.LiveRepo, 0)
-			for _, repo := range t.cm.Repos {
-				if repo.Config.ExcludeTag {
-					continue
+			cm, err := filter.Repositories(project, func(source config.Source) string {
+				if reason := sourceflags.GitOnly(source); reason != "" {
+					return reason
 				}
-				repos = append(repos, repo)
+				if source.ExcludeTag {
+					return "exclude_tag is enabled"
+				}
+				return ""
+			})
+			if err != nil {
+				return err
 			}
+			repos := cm.Repos
 
 			if len(repos) == 0 {
-				fmt.Println(ui.YELLOW.Render("no repos available for tagging"))
-				return nil
+				_, err := fmt.Fprintln(cmd.OutOrStdout(), ui.YELLOW.Render("no repos available for tagging"))
+				return err
 			}
 
+			if cm.TagPattern == "" {
+				return errors.New("you need to define `tag_pattern` in your config to use this command")
+			}
+			g, err := t.dm.GetGit()
+			if err != nil {
+				return err
+			}
+			tagger := &tagCmd{cm: cm, g: g}
+			if *preview {
+				return tagger.preview(cmd, repos, *useCurrent, *skipPush, *pullBefore)
+			}
 			isYeet := cmd.CalledAs() == "yeet"
 			if !*disableTui {
-				return newTui(t.g, repos, t.cm.TagPattern, *useCurrent, *skipPush, *pullBefore, isYeet).run()
+				return tagger.runTui(cmd, repos, *useCurrent, *skipPush, *pullBefore, isYeet)
 			}
-			newCli(t.g, repos, t.cm.TagPattern, *useCurrent, *skipPush, *pullBefore, isYeet).run()
+			newCli(g, repos, cm.TagPattern, *useCurrent, *skipPush, *pullBefore, isYeet).run()
 			return nil
 		},
 	}
 
+	filter = sourceflags.Bind(cmd)
+	preview = cmd.Flags().Bool("preview", false, "Show the per-repository tag plan without applying it")
 	disableTui = cmd.Flags().Bool("disableTui", false, "Disable TUI")
-	useCurrent = cmd.Flags().BoolP("current", "c", false, "Use current branch instead of the main branch")
+	useCurrent = cmd.Flags().BoolP("current", "c", false, "Tag the current branch instead of the configured ref")
 	skipPush = cmd.Flags().BoolP("skip-push", "s", false, "Avoid pushing the tags on remote")
 	pullBefore = cmd.Flags().BoolP("pre-pull", "p", true, "Pull the last version of the target branch before tagging")
 
